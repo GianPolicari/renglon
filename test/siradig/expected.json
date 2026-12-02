@@ -1,0 +1,181 @@
+{
+ "01_ejemplo_oficial_arca.pdf": {
+  "qr": true,
+  "deduccion": null,
+  "datos": {
+   "ver": 1,
+   "fecha": "2020-10-13",
+   "cuit": 30000000007,
+   "ptoVta": 10,
+   "tipoCmp": 1,
+   "nroCmp": 94,
+   "importe": 12100,
+   "moneda": "DOL",
+   "ctz": 65,
+   "tipoDocRec": 80,
+   "nroDocRec": 20000000001,
+   "tipoCodAut": "E",
+   "codAut": 70417054367476
+  }
+ },
+ "02_medica_factura_c_sep.pdf": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-09-05",
+   "cuit": 27283334444,
+   "ptoVta": 2,
+   "tipoCmp": 11,
+   "nroCmp": 341,
+   "importe": 45000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 65564639800631
+  }
+ },
+ "03_psicologa_factura_c_sep.pdf": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-09-30",
+   "cuit": 27315556665,
+   "ptoVta": 2,
+   "tipoCmp": 11,
+   "nroCmp": 1201,
+   "importe": 120000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 16797434004560
+  }
+ },
+ "04_psicologa_factura_c_oct.pdf": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-31",
+   "cuit": 27315556665,
+   "ptoVta": 2,
+   "tipoCmp": 11,
+   "nroCmp": 1215,
+   "importe": 150000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 23247980736555
+  }
+ },
+ "05_odontologo_factura_b.pdf": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-14",
+   "cuit": 20256667771,
+   "ptoVta": 4,
+   "tipoCmp": 6,
+   "nroCmp": 88,
+   "importe": 210000.5,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 92018266106360
+  }
+ },
+ "06_alquiler_factura_c.pdf": {
+  "qr": true,
+  "deduccion": "alquiler",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-01",
+   "cuit": 27227778887,
+   "ptoVta": 2,
+   "tipoCmp": 11,
+   "nroCmp": 10,
+   "importe": 650000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 40217274347253
+  }
+ },
+ "07_nota_credito_psicologa.pdf": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-31",
+   "cuit": 27315556665,
+   "ptoVta": 2,
+   "tipoCmp": 13,
+   "nroCmp": 22,
+   "importe": 30000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 22094788948184
+  }
+ },
+ "08_ticket_sin_qr.pdf": {
+  "qr": false,
+  "deduccion": null
+ },
+ "09_qr_que_no_es_factura.pdf": {
+  "qr": false,
+  "deduccion": null
+ },
+ "10_foto_psicologa_oct.jpg": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-31",
+   "cuit": 27315556665,
+   "ptoVta": 2,
+   "tipoCmp": 11,
+   "nroCmp": 1215,
+   "importe": 150000,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 23247980736555
+  }
+ },
+ "11_captura_odontologo.png": {
+  "qr": true,
+  "deduccion": "medico",
+  "datos": {
+   "ver": 1,
+   "fecha": "2026-10-14",
+   "cuit": 20256667771,
+   "ptoVta": 4,
+   "tipoCmp": 6,
+   "nroCmp": 88,
+   "importe": 210000.5,
+   "moneda": "PES",
+   "ctz": 1,
+   "tipoDocRec": 80,
+   "nroDocRec": 20301112220,
+   "tipoCodAut": "E",
+   "codAut": 92018266106360
+  }
+ }
+}
