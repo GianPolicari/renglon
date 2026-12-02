@@ -75,7 +75,7 @@ h3{font-size:16px;font-weight:600;margin:22px 0 8px}
 .drop .btn{margin-top:16px;display:inline-block}
 .drop input{display:none}
 .samples{color:var(--muted);font-size:14px;margin:16px 0 0;line-height:1.7}
-#status{margin-top:28px;min-height:1.5em;font-weight:600;color:var(--muted)}
+#status{margin-top:16px;min-height:1.5em;font-weight:600;color:var(--muted)}
 #status:empty{margin-top:0}
 #status[data-state="ok"]{color:var(--ok)} #status[data-state="warn"]{color:var(--warn)} #status[data-state="bad"]{color:var(--bad)}
 
@@ -210,3 +210,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
 .perc .n{text-align:right}
 .perc tfoot th,.perc tfoot td{border-top:2px solid var(--ink);border-bottom:0}
 .perc .row{margin-top:12px}
+@media (max-width:560px){.perc th,.perc td{padding:6px 6px;font-size:13px}.perc thead th{font-size:12px}}
+@media (max-width:860px){.has-result .facts{display:none}}
+@media (max-width:380px){table.rec th{white-space:normal;font-size:14px}table.rec td.n{font-size:15px}table.rec .op{width:16px;padding-right:2px}}

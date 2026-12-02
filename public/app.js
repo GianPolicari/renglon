@@ -20,7 +20,7 @@
   const $ = s => document.querySelector(s);
   const fmt = v => v == null ? '' : v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
-  const T = (type, data) => { try { window.TaxDropTelemetry && window.TaxDropTelemetry.send(type, data); } catch (e) {} };
+  const T = (type, data) => { try { window.RenglonTelemetry && window.RenglonTelemetry.send(type, data); } catch (e) {} };
   let result = null, baseName = 'resumen', runId = 0, fid = null, lastLayout = null, lastOutcome = null, isSample = false, lastPages = null;
 
   // Safety limits: a hostile or broken PDF must not freeze the browser.
@@ -59,7 +59,7 @@
 
   async function handle(buf, name) {
     const run = ++runId;
-    fid = window.TaxDropTelemetry ? window.TaxDropTelemetry.newFileId() : null;
+    fid = window.RenglonTelemetry ? window.RenglonTelemetry.newFileId() : null;
     const sizeKb = Math.round(buf.byteLength / 1024);
     T('select', { fid, size_kb: sizeKb });
     ['#results', '#warnCard', '#dlCard', '#rowsCard', '#layoutCard', '#tfb'].forEach(s => $(s).hidden = true);
@@ -80,6 +80,9 @@
       const ms = Math.round(performance.now() - t0);
       render(result, pages.length);
       showPerc();
+      // take the person to the download (and the checks under it) when it is off screen
+      const dl = $('#dlCard');
+      if (!dl.hidden && dl.getBoundingClientRect().top > innerHeight * 0.8) dl.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       const st = result.check.state;
       const outcome = !result.rows.length ? 'no_rows' : st === 'ok' ? 'ok' : st === 'mismatch' ? 'mismatch' : 'no_total';
       lastOutcome = outcome;
@@ -157,6 +160,7 @@
     warns.forEach(x => { const li = document.createElement('li'); li.textContent = x; w.appendChild(li); });
     $('#warnCard').hidden = !warns.length || !n;
     $('#dlCard').hidden = !n; $('#rowsCard').hidden = !n;
+    document.body.classList.toggle('has-result', !!n);   // on phones the selling points give way to the result
     $('#rowCount').textContent = `(${n})`;
     renderRows();
   }
@@ -266,7 +270,7 @@
     const last = R.length;
     const lines = [['Fecha', 'Resumen', 'Descripción', 'Tipo', 'Pesos'].map(v => ({ v, s: 'head' }))];
     for (const { name, p } of yearPerc.values()) for (const l of p.lines) lines.push([l.date ? { date: l.date } : '', name, l.desc, l.kind === 'ganancias' ? (l.refund ? 'Devolución' : 'Percepción') : l.kind === 'iva4240' ? 'IVA RG 4240' : 'IIBB', M(l.pesos)]);
-    const out = window.TaxDropXlsx.buildBook([
+    const out = window.RenglonXlsx.buildBook([
       { name: 'Por mes', rows: R, widths: [24, 22, 22, 18, 16, 14], grid: false, heights: { 1: 30, [last - 1]: 30, [last]: 30 }, merges: ['A1:F1', 'A2:F2', `A${last - 1}:F${last - 1}`, `A${last}:F${last}`] },
       { name: 'Líneas', rows: lines, widths: [12, 28, 44, 14, 16], freeze: 1, headRow: 1, rightCols: [4], filter: `A1:E${lines.length}` },
     ]);
@@ -276,7 +280,7 @@
 
   function workbook() {
     const s = sheet(), n = s.rows.length, c = result.check, card = result.kind === 'tarjeta';
-    const M = v => v == null ? '' : { money: v }, letter = i => window.TaxDropXlsx.colName(i);
+    const M = v => v == null ? '' : { money: v }, letter = i => window.RenglonXlsx.colName(i);
     const flagCol = s.head.length - 1;
     const mov = [s.head, ...s.rows.map(r => r.map((v, i) => i === flagCol && v ? { v, s: 'flag' } : v))];
     const total = s.head.map((_, i) => i === (s.descCol || 1) ? { v: 'Total', s: 'totalLabel' } : s.money.includes(i) ? { f: `SUBTOTAL(9,${letter(i)}2:${letter(i)}${n + 1})`, s: 'totalMoney' } : { v: '', s: 'totalLabel' });
@@ -323,7 +327,7 @@
     }
     R.push([], [{ v: 'Renglón convierte datos y no es asesoramiento contable ni impositivo. Compará siempre con tu resumen. El PDF se leyó en tu navegador y no se subió a ningún servidor.', s: 'note' }]);
     const last = R.length;
-    return window.TaxDropXlsx.buildBook([
+    return window.RenglonXlsx.buildBook([
       { name: 'Resumen', rows: R, widths: [34, 20, 20, 12], grid: false, heights: { 1: 30, [last]: 30 }, merges: ['A1:D1', 'A2:D2', `A${last}:D${last}`] },
       { name: 'Movimientos', rows: mov, widths: s.widths, freeze: 1, headRow: 1, rightCols: s.right, filter: `A1:${letter(s.head.length - 1)}${n + 1}`, heights: { 1: 22 } },
     ]);

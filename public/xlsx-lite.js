@@ -1,7 +1,7 @@
 // Minimal .xlsx writer for one sheet: strings as inline text, numbers as numbers.
 // Replaces SheetJS (880 KB): the converter only needs one sheet of movements.
 // An .xlsx is a ZIP of XML parts; files are stored uncompressed, which every spreadsheet reader accepts.
-// Works in the browser (window.TaxDropXlsx) and in Node (tests).
+// Works in the browser (window.RenglonXlsx) and in Node (tests).
 (function (root) {
   'use strict';
   const enc = new TextEncoder();
@@ -137,12 +137,6 @@
     sheets.forEach((sh, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(sh, i); });
     return zip(Object.entries(files).map(([n, s]) => ({ name: n, data: enc.encode(s) })));
   }
-  // one sheet, first row as a frozen heading (kept for older callers)
-  function build(rows, sheetName, opts) {
-    opts = opts || {};
-    return buildBook([{ name: sheetName || 'Hoja1', rows, widths: opts.widths, freeze: opts.header ? 1 : 0, headRow: opts.header ? 1 : 0 }]);
-  }
-
-  const api = { build, buildBook, colName, crc32, zip };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TaxDropXlsx = api;
+  const api = { buildBook, colName, crc32, zip };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RenglonXlsx = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -47,6 +47,6 @@
     const name = ((ev.error && ev.error.name) || 'error').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'error';
     send('jserror', { error: name });
   });
-  window.TaxDropTelemetry = { send, newFileId: rand, off: optOut };
+  window.RenglonTelemetry = { send, newFileId: rand, off: optOut };
   send('view', { ref: refSource(), ref_host: refHost(), utm, returning });
 })();

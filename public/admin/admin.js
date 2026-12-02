@@ -97,7 +97,7 @@
   const REASONS = {
     admin_token_not_configured: 'The server has no ADMIN_TOKEN, or it is shorter than 24 characters. Add it under Settings → Variables and Secrets (runtime, type Secret), not under Build variables.',
     no_database: 'The D1 database is not connected to the Worker.',
-    server: 'The server hit an error. Check Workers → cleanbasis → Observability → Logs.',
+    server: 'The server hit an error. Check Workers → renglon → Observability → Logs.',
     rate: 'Too many requests in the last minute. It will retry on its own.',
   };
   function setLive(on, reason) {
