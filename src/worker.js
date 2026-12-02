@@ -20,7 +20,7 @@ const SOFTWARE = new Set(['cuenta', 'tarjeta', 'other']);
 // issuer detected in the PDF (column name kept as 'broker' to share the admin panel code)
 const BROKERS = new Set(['galicia', 'santander', 'nacion', 'provincia', 'bbva', 'macro', 'ciudad', 'icbc', 'supervielle', 'patagonia', 'credicoop', 'hsbc', 'bancor', 'santafe', 'hipotecario', 'comafi', 'columbia', 'brubank', 'arq', 'uala', 'mercadopago', 'naranjax', 'amex', 'visa', 'mastercard', 'cabal', 'sample', 'unknown']);
 const FORMATS = new Set(['xlsx', 'csv']);
-const PAGES = new Set(['/', '/admin', '/preguntas', '/privacidad', '/terminos', '/404']);
+const PAGES = new Set(['/', '/admin', '/preguntas', '/privacidad', '/terminos', '/404', '/percepciones']);
 const REF_SOURCES = new Set(['direct', 'google', 'bing', 'duckduckgo', 'reddit', 'facebook', 'instagram', 'linkedin', 'x', 'youtube', 'whatsapp', 'chatgpt', 'perplexity', 'email', 'other', ...VIS_REF_SOURCES]);
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 const FEEDBACK = new Set(['totals_match', 'totals_differ']);

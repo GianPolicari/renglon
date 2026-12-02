@@ -63,6 +63,7 @@
     const sizeKb = Math.round(buf.byteLength / 1024);
     T('select', { fid, size_kb: sizeKb });
     ['#results', '#warnCard', '#dlCard', '#rowsCard', '#layoutCard', '#tfb'].forEach(s => $(s).hidden = true);
+    $('#percNow').hidden = true;
     result = null; lastLayout = null;
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
     const t0 = performance.now();
@@ -78,6 +79,7 @@
       result = P.parse(pages);
       const ms = Math.round(performance.now() - t0);
       render(result, pages.length);
+      showPerc();
       const st = result.check.state;
       const outcome = !result.rows.length ? 'no_rows' : st === 'ok' ? 'ok' : st === 'mismatch' ? 'mismatch' : 'no_total';
       lastOutcome = outcome;
@@ -203,6 +205,75 @@
     comafi: 'Banco Comafi', columbia: 'Banco Columbia', brubank: 'Brubank', uala: 'Ualá', mercadopago: 'Mercado Pago', naranjax: 'Naranja X', arq: 'ARQ',
     hsbc: 'HSBC', bancor: 'Bancor', santafe: 'Banco Santa Fe', amex: 'American Express', cabal: 'Cabal', mastercard: 'Mastercard', visa: 'Visa', sample: 'ejemplo inventado' };
   // Excel: a "Resumen" sheet with the balance check, then the movements with totals, filters and the rows to review highlighted
+  // ---- Percepciones del dólar tarjeta: this statement, and every statement read in this visit (kept in memory only) ----
+  const yearPerc = new Map();   // key: file + dates + total -> { name, bank, p }
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const monthName = ym => /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}` : ym;
+  const money = v => (v < 0 ? '− ' : '') + '$ ' + fmt(Math.abs(v || 0));
+  function yearMonths() {
+    const by = new Map();
+    for (const { p } of yearPerc.values()) for (const m of p.months) {
+      const t = by.get(m.ym) || { ym: m.ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 };
+      for (const k of ['percepciones', 'devoluciones', 'neto', 'iva4240', 'iibb']) t[k] = r2(t[k] + m[k]);
+      by.set(m.ym, t);
+    }
+    return [...by.values()].sort((a, b) => a.ym < b.ym ? -1 : 1);
+  }
+  function showPerc() {
+    const p = result && result.rows.length ? P.percepciones(result.rows) : null;
+    const has = !!(p && p.lines.length);
+    if (has && !isSample) {
+      const dates = result.rows.map(r => r.date).filter(Boolean).sort();
+      // the same statement loaded twice (even renamed) counts once
+      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p });
+    }
+    const now = $('#percNow');
+    now.hidden = !has;
+    if (has) {
+      const t = p.total, extra = [];
+      if (t.iva4240) extra.push(`IVA RG 4240 de servicios digitales: ${money(t.iva4240)}`);
+      if (t.iibb) extra.push(`percepciones de Ingresos Brutos: ${money(t.iibb)}`);
+      const main = t.percepciones || t.devoluciones
+        ? `En este resumen: ${money(t.percepciones)} de percepciones a cuenta de Ganancias` + (t.devoluciones ? ` y ${money(-t.devoluciones)} devueltos por el banco, neto ${money(t.neto)}` : '') + '.'
+        : 'En este resumen no hay percepciones a cuenta de Ganancias.';
+      now.textContent = main + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample ? ' (Es el ejemplo: no se suma al año.)' : '');
+    }
+    const months = yearMonths().filter(m => m.percepciones || m.devoluciones), tb = $('#percRows'); tb.replaceChildren();
+    for (const m of months) {
+      const tr = document.createElement('tr');
+      for (const [v, cls] of [[monthName(m.ym), ''], [money(m.percepciones), 'n'], [m.devoluciones ? money(m.devoluciones) : '–', 'n'], [money(m.neto), 'n']]) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td); }
+      tb.appendChild(tr);
+    }
+    const tot = months.reduce((a, m) => r2(a + m.neto), 0);
+    $('#percTotal').textContent = money(tot);
+    $('#percCount').textContent = yearPerc.size === 1 ? '1 resumen sumado' : `${yearPerc.size} resúmenes sumados`;
+    $('#percYear').hidden = !yearPerc.size;
+    $('#percCard').hidden = !has && !yearPerc.size;
+  }
+  $('#percReset').addEventListener('click', () => { yearPerc.clear(); showPerc(); });
+  $('#percX').addEventListener('click', () => {
+    const months = yearMonths(); if (!months.length) return;
+    const M = v => ({ money: v });
+    const R = [[{ v: 'Percepciones del dólar tarjeta', s: 'title' }], [{ v: `${yearPerc.size === 1 ? '1 resumen sumado' : yearPerc.size + ' resúmenes sumados'} con renglon.com.ar, el ${dmy(new Date().toISOString().slice(0, 10))}`, s: 'sub' }], [],
+      ['Mes', 'Percepciones (RG 5617)', 'Devoluciones del banco', 'Neto', 'IVA RG 4240', 'IIBB'].map(v => ({ v, s: 'head' }))];
+    for (const m of months) R.push([monthName(m.ym), M(m.percepciones), M(m.devoluciones), M(m.neto), M(m.iva4240), M(m.iibb)]);
+    const n = months.length, col = c => `${c}5:${c}${n + 4}`;
+    R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map(c => ({ f: `SUM(${col(c)})`, s: 'totalMoney' }))], []);
+    R.push([{ v: 'Resúmenes sumados', s: 'section' }]);
+    for (const { name, bank } of yearPerc.values()) R.push([{ v: name + (bank ? ' (' + bank + ')' : ''), s: 'plain' }]);
+    R.push([], [{ v: 'Compará el neto de cada mes con "Mis Retenciones" en ARCA antes de pedir la devolución. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. El IVA RG 4240 y las percepciones de Ingresos Brutos no entran en esta devolución.', s: 'note' }],
+      [{ v: 'Renglón convierte datos y no es asesoramiento contable ni impositivo. Los PDF se leyeron en tu navegador y no se subieron a ningún servidor.', s: 'note' }]);
+    const last = R.length;
+    const lines = [['Fecha', 'Resumen', 'Descripción', 'Tipo', 'Pesos'].map(v => ({ v, s: 'head' }))];
+    for (const { name, p } of yearPerc.values()) for (const l of p.lines) lines.push([l.date ? { date: l.date } : '', name, l.desc, l.kind === 'ganancias' ? (l.refund ? 'Devolución' : 'Percepción') : l.kind === 'iva4240' ? 'IVA RG 4240' : 'IIBB', M(l.pesos)]);
+    const out = window.TaxDropXlsx.buildBook([
+      { name: 'Por mes', rows: R, widths: [24, 22, 22, 18, 16, 14], grid: false, heights: { 1: 30, [last - 1]: 30, [last]: 30 }, merges: ['A1:F1', 'A2:F2', `A${last - 1}:F${last - 1}`, `A${last}:F${last}`] },
+      { name: 'Líneas', rows: lines, widths: [12, 28, 44, 14, 16], freeze: 1, headRow: 1, rightCols: [4], filter: `A1:E${lines.length}` },
+    ]);
+    T('download', { fid, format: 'xlsx', broker: 'percepciones', software: 'tarjeta' });
+    download('percepciones-dolar-tarjeta.xlsx', new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  });
+
   function workbook() {
     const s = sheet(), n = s.rows.length, c = result.check, card = result.kind === 'tarjeta';
     const M = v => v == null ? '' : { money: v }, letter = i => window.TaxDropXlsx.colName(i);
@@ -241,6 +312,15 @@
     }
     R.push([], [{ v: flagged ? `${flagged} movimiento${flagged > 1 ? 's' : ''} para revisar: están en amarillo en la hoja Movimientos.` : 'Ningún movimiento quedó marcado para revisar.', s: flagged ? 'warn' : 'plain' }]);
     if (result.rows.some(r => r.local != null)) R.push([{ v: 'Las columnas "Moneda local" y "Monto local" muestran cuánto fue cada movimiento en la moneda en que se pagó.', s: 'plain' }]);
+    const pc = P.percepciones(result.rows);
+    if (pc.lines.length) {
+      R.push([], [{ v: 'Percepciones del dólar tarjeta', s: 'section' }, { v: '', s: 'section' }, { v: '', s: 'section' }],
+        [{ v: 'Percepciones a cuenta de Ganancias (RG 5617)', s: 'label' }, { v: M(pc.total.percepciones), s: 'moneyBold' }],
+        [{ v: 'Devueltas por el banco', s: 'label' }, { v: M(pc.total.devoluciones), s: 'moneyBold' }],
+        [{ v: '= Neto para la devolución de ARCA', s: 'totalLabel' }, { v: M(pc.total.neto), s: 'totalMoney' }]);
+      if (pc.total.iva4240) R.push([{ v: 'IVA RG 4240 (no entra en la devolución)', s: 'label' }, { v: M(pc.total.iva4240), s: 'moneyBold' }]);
+      if (pc.total.iibb) R.push([{ v: 'Ingresos Brutos (no entra en la devolución)', s: 'label' }, { v: M(pc.total.iibb), s: 'moneyBold' }]);
+    }
     R.push([], [{ v: 'Renglón convierte datos y no es asesoramiento contable ni impositivo. Compará siempre con tu resumen. El PDF se leyó en tu navegador y no se subió a ningún servidor.', s: 'note' }]);
     const last = R.length;
     return window.TaxDropXlsx.buildBook([

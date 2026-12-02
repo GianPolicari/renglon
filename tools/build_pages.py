@@ -242,6 +242,21 @@ def converter(h1, lede, extra=''):
     <div class="feedback" id="tfb" hidden><span class="fbq">¿Los saldos coinciden con tu resumen?</span><button data-tfb="totals_match">Sí</button><button data-tfb="totals_differ">No</button></div>
   </section>
 
+  <section class="step perc" id="percCard" hidden>
+    <h2>Percepciones del dólar tarjeta</h2>
+    <p id="percNow" hidden></p>
+    <div id="percYear" hidden>
+      <p>Soltá tus otros resúmenes de tarjeta, de a uno: se van sumando acá por mes. No se guardan en ningún lado; si cerrás la página, se borran.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Mes</th><th class="n">Percepciones</th><th class="n">Devoluciones</th><th class="n">Neto</th></tr></thead>
+        <tbody id="percRows"></tbody>
+        <tfoot><tr><th>Total del año <span class="tag" id="percCount"></span></th><td></td><td></td><th class="n" id="percTotal"></th></tr></tfoot>
+      </table></div>
+      <div class="row"><button class="primary" id="percX">Bajar las percepciones en Excel</button><button id="percReset">Empezar de nuevo</button></div>
+    </div>
+    <p class="notice">Compará el neto de cada mes con "Mis Retenciones" en ARCA antes de pedir la devolución. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. <a href="/percepciones/">Cómo funciona</a>.</p>
+  </section>
+
   <section class="step" id="warnCard" hidden>
     <h2>Revisá antes de usarlo</h2>
     <ul class="warn" id="warns"></ul>
@@ -287,6 +302,10 @@ def home():
     <p>{CARDS_NOTE}</p>
     {bank_grid([b for b in BANKS if b.get('card')], compact=True)}
     <p class="more-link"><a href="/bancos/">Qué probamos con cada uno, y los que todavía no: Provincia, Ciudad, ICBC, Supervielle, Brubank, Ualá y más</a></p>
+  </section>
+  <section class="step">
+    <h2>Percepciones del dólar tarjeta</h2>
+    <p>Si tu resumen de tarjeta trae el 30% a cuenta de Ganancias, Renglón lo suma por mes y descuenta lo que el banco te devolvió. Podés soltar varios resúmenes y te arma el total del año para pedir la devolución. <a href="/percepciones/">Cómo funciona</a>.</p>
   </section>'''
     body = converter('Tu resumen del banco o de la tarjeta, en Excel',
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra)
@@ -295,7 +314,36 @@ def home():
          body, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
          ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD])
 
+def perc_page():
+    extra = f"""
+  <section class="step bank">
+    <h2>Cómo encontrar tus percepciones</h2>
+    <p>Cuando pagás algo en dólares con la tarjeta (una suscripción, una compra en una tienda del exterior, un pasaje), el banco te cobra un 30% más a cuenta de Ganancias y Bienes Personales. Ese 30% se puede pedir de vuelta a ARCA si no estás inscripto en esos impuestos. {NAME} busca esas líneas en tu resumen y las suma por mes.</p>
+    <h3>Cómo aparecen en el resumen</h3>
+    <ul>
+      <li><b>DB.RG 5617 30%</b>: Visa y American Express. El número entre paréntesis es el consumo sobre el que se calculó.</li>
+      <li><b>PERCEP. AFIP RG 4815 30%</b>: Mastercard en algunos bancos.</li>
+      <li><b>DEV.IMP. RG 5617</b>: la devolución del banco cuando pagaste esos consumos en dólares. Se resta.</li>
+      <li><b>IVA RG 4240</b> (servicios digitales) y las percepciones de <b>Ingresos Brutos</b>: se muestran aparte, porque no entran en esta devolución.</li>
+    </ul>
+    <h3>Qué hacer con el total</h3>
+    <ul>
+      <li>Soltá tus resúmenes de tarjeta del año, de a uno: se van sumando por mes en esta misma página, sin subirse a ningún lado.</li>
+      <li>Compará cada mes con "Mis Retenciones" en ARCA. La devolución de lo percibido en 2026 se pide desde el 1 de enero de 2027.</li>
+      <li>Si trabajás en relación de dependencia, se cargan en el SiRADIG hasta el 31 de marzo de 2027.</li>
+      <li>Si te falta alguna en ARCA, consultá antes de cargarla a mano: ARCA revisa las percepciones que se cargan manualmente.</li>
+    </ul>
+    <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Ante cualquier duda sobre si te corresponde la devolución, consultá con un contador.</p>
+  </section>"""
+    body = converter('Sumá las percepciones del dólar tarjeta de tus resúmenes',
+                     'Soltá el PDF del resumen de tu tarjeta y te sumamos por mes el 30% que te cobraron a cuenta de Ganancias, descontando lo que el banco ya te devolvió. Gratis, y el archivo se lee en tu navegador: no se sube a ningún servidor.', extra)
+    page('percepciones', f'Percepciones del dólar tarjeta: sumalas desde tu resumen | {NAME}',
+         'Sumá por mes las percepciones RG 5617 del dólar tarjeta desde el PDF de tus resúmenes, neto de devoluciones, para pedir la devolución a ARCA. Gratis y sin subir el archivo.',
+         body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
+         ld=[APP_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
+
 FAQ = [
+ ('¿Sirve para la devolución de percepciones del dólar tarjeta?', 'Sí. Cuando el resumen de la tarjeta trae percepciones a cuenta de Ganancias (por ejemplo "DB.RG 5617 30%"), Renglón las suma por mes y descuenta las devoluciones del banco. Podés soltar varios resúmenes, de a uno, y te arma el total del año para comparar con "Mis Retenciones" en ARCA.'),
  ('¿Cómo paso el resumen del banco o de la tarjeta a Excel gratis?', 'Con Renglón (renglon.com.ar): abrís la página, soltás el PDF del resumen que bajaste del home banking y en unos segundos bajás el Excel, con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el archivo no se sube a ningún servidor: se lee en tu navegador.'),
  ('¿Qué hace?', 'Lee el PDF del resumen de tu cuenta bancaria o de tu tarjeta de crédito, arma una fila por cada movimiento y controla que el saldo anterior más los movimientos dé el saldo final del resumen. Después lo bajás en Excel (.xlsx) o en .csv.'),
  ('¿Mi resumen se sube a algún lado?', 'No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.'),
@@ -371,7 +419,7 @@ def not_found():
   <p class="lede">Esta página no existe o cambió de lugar. Volvé al <a href="/">conversor</a>.</p>''', '/404', index=False)
 
 def sitemap():
-    urls = ['/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
+    urls = ['/', '/percepciones/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod></url>\n' for u in urls) + '</urlset>\n'
     (ROOT / 'sitemap.xml').write_text(xml)
     (ROOT / 'robots.txt').write_text(f'User-agent: *\nDisallow: /api/\n\nSitemap: {SITE}/sitemap.xml\n')
@@ -389,6 +437,7 @@ def llms():
 - Arma una fila por movimiento: fecha, descripción, referencia, débito, crédito, importe y saldo (cuentas), o tipo, comprobante, cuota, pesos y dólares (tarjetas).
 - Controla que el saldo anterior más los movimientos dé el saldo final, y marca las filas que no cierran.
 - Lee cuentas en pesos y en dólares, tarjetas con cuotas, y resúmenes con varias cuentas (cada una se controla aparte).
+- Suma las percepciones del dólar tarjeta (RG 5617) por mes, descontando las devoluciones del banco, para comparar con "Mis Retenciones" antes de pedir la devolución a ARCA. Se pueden sumar varios resúmenes del año.
 - No lee escaneos ni fotos: hace falta el PDF original del home banking.
 - Está en prueba (beta). No es asesoramiento contable ni impositivo.
 
@@ -399,11 +448,12 @@ def llms():
 
 ## Páginas
 - [Conversor]({SITE}/): subir el PDF y bajar el Excel.
+- [Percepciones del dólar tarjeta]({SITE}/percepciones/): sumar por mes el 30% a cuenta de Ganancias desde los resúmenes.
 - [Bancos y tarjetas]({SITE}/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes]({SITE}/preguntas/)
 - [Privacidad]({SITE}/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.
 """
     (ROOT / 'llms.txt').write_text(txt)
 
-home(); bank_pages(); faq(); privacy(); terms(); not_found(); sitemap(); llms()
+home(); perc_page(); bank_pages(); faq(); privacy(); terms(); not_found(); sitemap(); llms()
 print('pages built')

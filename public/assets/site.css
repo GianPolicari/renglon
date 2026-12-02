@@ -203,3 +203,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
 .more-link{font-size:15px}
 @media (prefers-reduced-motion:reduce){.bcard{transition:none}}
 .badge.none{background:var(--soft);color:var(--muted)}
+
+/* percepciones */
+.perc table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.perc th,.perc td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left}
+.perc .n{text-align:right}
+.perc tfoot th,.perc tfoot td{border-top:2px solid var(--ink);border-bottom:0}
+.perc .row{margin-top:12px}

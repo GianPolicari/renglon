@@ -6,6 +6,7 @@
 - Arma una fila por movimiento: fecha, descripción, referencia, débito, crédito, importe y saldo (cuentas), o tipo, comprobante, cuota, pesos y dólares (tarjetas).
 - Controla que el saldo anterior más los movimientos dé el saldo final, y marca las filas que no cierran.
 - Lee cuentas en pesos y en dólares, tarjetas con cuotas, y resúmenes con varias cuentas (cada una se controla aparte).
+- Suma las percepciones del dólar tarjeta (RG 5617) por mes, descontando las devoluciones del banco, para comparar con "Mis Retenciones" antes de pedir la devolución a ARCA. Se pueden sumar varios resúmenes del año.
 - No lee escaneos ni fotos: hace falta el PDF original del home banking.
 - Está en prueba (beta). No es asesoramiento contable ni impositivo.
 
@@ -16,6 +17,7 @@
 
 ## Páginas
 - [Conversor](https://renglon.com.ar/): subir el PDF y bajar el Excel.
+- [Percepciones del dólar tarjeta](https://renglon.com.ar/percepciones/): sumar por mes el 30% a cuenta de Ganancias desde los resúmenes.
 - [Bancos y tarjetas](https://renglon.com.ar/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes](https://renglon.com.ar/preguntas/)
 - [Privacidad](https://renglon.com.ar/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.

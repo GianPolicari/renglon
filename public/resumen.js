@@ -564,6 +564,49 @@
     return { ars, usd, state };
   }
 
-  const api = { parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer };
+  // ---- Percepciones (dollar-card taxes) ----
+  // The 30% charged on purchases in foreign currency, on account of Ganancias / Bienes Personales, can be claimed back from ARCA.
+  // Banks label it "DB.RG 5617 30%" (Visa, Amex), "PERCEP. AFIP RG 4815 30%" (Mastercard), older "DB.RG 5463" / "RG 5272",
+  // and refund it as "DEV.IMP. RG 5617". IVA RG 4240 (digital services) and IIBB percepciones are shown apart: they are not part of that refund.
+  const PERC_RE = /\bR\.?\s*G\.?\s*(?:5617|4815|5463|5272|5232)\b|percep(?:ci[oó]n|\.)?\s*(?:a\s+cuenta\s+(?:de\s+)?)?ganancias|perc\.?\s+a\s+cuenta\s+(?:de\s+)?ganancias|impuesto\s+a\s+las\s+ganancias/i;
+  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n/i;
+  const IVA_DIGITAL_RE = /\bR\.?\s*G\.?\s*4240\b/i;
+  const IIBB_RE = /\bIIBB\b|ingresos\s+brutos/i;
+  function taxKind(desc) {
+    const d = String(desc || '');
+    if (PERC_RE.test(d)) return 'ganancias';
+    if (IVA_DIGITAL_RE.test(d)) return 'iva4240';
+    if (IIBB_RE.test(d) && /percep/i.test(d)) return 'iibb';
+    return null;
+  }
+  // amount in pesos charged (+) or given back (-) by a row: card rows carry it in pesos, account rows as a debit or credit
+  function pesosCharged(r) {
+    if (r.ars != null) return r.ars;
+    if (r.debit != null) return Math.abs(r.debit);
+    if (r.credit != null) return -Math.abs(r.credit);
+    if (r.amount != null) return -r.amount;
+    return null;
+  }
+  // totals by month (of the movement's date): percepciones, refunds and net; IVA RG 4240 and IIBB for reference
+  function percepciones(rows) {
+    const months = new Map(), lines = [];
+    for (const r of rows) {
+      const kind = taxKind(r.desc); if (!kind) continue;
+      let v = pesosCharged(r); if (v == null) continue;
+      const refund = DEV_RE.test(r.desc) || v < 0;
+      v = refund ? -Math.abs(v) : Math.abs(v);
+      const ym = r.date ? r.date.slice(0, 7) : 'sin fecha';
+      if (!months.has(ym)) months.set(ym, { ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 });
+      const m = months.get(ym);
+      if (kind === 'ganancias') { if (refund) m.devoluciones = r2(m.devoluciones + v); else m.percepciones = r2(m.percepciones + v); m.neto = r2(m.percepciones + m.devoluciones); }
+      else m[kind] = r2(m[kind] + v);
+      lines.push({ date: r.date, desc: r.desc, kind, refund, pesos: v, page: r.page });
+    }
+    const list = [...months.values()].sort((a, b) => a.ym < b.ym ? -1 : 1);
+    const sum = k => r2(list.reduce((a, m) => a + m[k], 0));
+    return { months: list, lines, total: { percepciones: sum('percepciones'), devoluciones: sum('devoluciones'), neto: sum('neto'), iva4240: sum('iva4240'), iibb: sum('iibb') } };
+  }
+
+  const api = { parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer, percepciones, taxKind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ResumenParser = api;
 })(typeof self !== 'undefined' ? self : this);
