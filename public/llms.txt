@@ -18,6 +18,7 @@
 ## Páginas
 - [Conversor](https://renglon.com.ar/): subir el PDF y bajar el Excel.
 - [Percepciones del dólar tarjeta](https://renglon.com.ar/percepciones/): sumar por mes el 30% a cuenta de Ganancias desde los resúmenes, con varios PDF a la vez, y guía para pedir la devolución.
+- [Cómo pedir la devolución de percepciones](https://renglon.com.ar/percepciones/devolucion/): guía paso a paso (Mis Retenciones, servicio Devolución de percepciones, SiRADIG).
 - [Del QR al SiRADIG](https://renglon.com.ar/siradig/): próximamente (enero de 2027), leer el QR de las facturas para cargar deducciones en el SiRADIG.
 - [Bancos y tarjetas](https://renglon.com.ar/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes](https://renglon.com.ar/preguntas/)
