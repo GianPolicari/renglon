@@ -28,7 +28,7 @@ def moves(n, seed, start, lo=500, hi=90000):
 
 def statement(path, title, accounts, heads, *, date, numstyle='comma', neg='prefix', debit_signed=False, amount_col=None,
               opening='SALDO ANTERIOR', closing='SALDO FINAL', per_page=24, reverse=False, extra_lines=None,
-              carry=None, row_balance=True, daily_close=None, local=None):
+              carry=None, row_balance=True, daily_close=None, local=None, top_lines=(), cols=None, day_end_balance=False, closing_row=None):
     """accounts: list of (subtitle, opening balance, movements). heads: (label, x, align[, second line]).
     The value columns are the heads whose label is a key of `at` below, found by role."""
     c = CharCanvas(os.path.join(OUT, path), pagesize=A4)
@@ -54,7 +54,9 @@ def statement(path, title, accounts, heads, *, date, numstyle='comma', neg='pref
         text(role_x[role], y, s, True)
     y = H - 50
     c.setFont('Helvetica-Bold', 11); text(40, y, title); c.setFont('Helvetica', 8)
-    text(40, y - 14, 'Resumen sintetico para pruebas - datos inventados'); y -= 50
+    text(40, y - 14, 'Resumen sintetico para pruebas - datos inventados')
+    for i, (x, line) in enumerate(top_lines): text(x, y - 28 - 11 * i, line)
+    y -= 50 + 11 * len(top_lines)
     exp = []
     for acc in accounts:
         subtitle, open_bal, mv = acc[:3]; pre[0] = acc[3] if len(acc) > 3 else ''
@@ -76,12 +78,14 @@ def statement(path, title, accounts, heads, *, date, numstyle='comma', neg='pref
             text(role_x['date'], y, date(m['day']))
             text(role_x['desc'], y, m['desc'])
             if 'ref' in role_x: text(role_x['ref'], y, m['ref'])
+            for cx, ctext in (cols(m).items() if cols else ()): text(cx, y, ctext)
             if amount_col: money('amount', m['amt'], y)
             elif m['amt'] < 0: money('debit', m['amt'] if debit_signed else -m['amt'], y)
             else: money('credit', m['amt'], y)
             if local:
                 text(role_x['local'], y, num(m['amt'] * local, numstyle, neg), True); text(role_x['rate'], y, num(local, numstyle), True)
-            if row_balance: money('balance', m['bal'], y)
+            # some banks print the balance only on the day's last movement (ICBC)
+            if row_balance and (not day_end_balance or i + 1 == len(seq) or seq[i + 1]['day'] != m['day']): money('balance', m['bal'], y)
             y -= 11
             for extra in (extra_lines(m) if extra_lines else []):
                 c.setFont('Helvetica', 7); text(role_x['desc'], y, extra); c.setFont('Helvetica', 8); y -= 10
@@ -89,7 +93,8 @@ def statement(path, title, accounts, heads, *, date, numstyle='comma', neg='pref
                 text(role_x['desc'], y, daily_close); money('balance', m['bal'], y); y -= 13
             y -= 2
         last = mv[-1]['bal']
-        if closing: text(role_x['desc'], y, closing); money('balance', last, y); y -= 13
+        if closing_row: closing_row(text, lambda v, yy: money('balance', v, yy), y, last); y -= 13
+        elif closing: text(role_x['desc'], y, closing); money('balance', last, y); y -= 13
         y -= 24
         exp.append({'opening': open_bal, 'closing': last, 'rows': len(mv)})
     c.save()
@@ -158,6 +163,23 @@ def build(suf):
         ('Movimientos en pesos', 87000.0, moves(14, 91, 87000.0), '$'),
         ('Movimientos en dólares', 2300.0, moves(5, 92, 2300.0, 20, 600), 'U$S')],
         heads, date=std, debit_signed=True, opening='Saldo Inicial', closing='Saldo total')
+    # ICBC: dates "10-09" without year (the year is in "PERIODO 01-09-2026 AL 30-11-2026"), F.VALOR / COMPROBANTE / ORIGEN /
+    # CANAL columns with codes, minus after debits, the balance only on each day's last movement, and the closing balance at
+    # the end of a totals row ("TOT.IMP.LEY COMP.: ... SALDO FINAL AL 30/11/2026")
+    heads = [('FECHA', 40, 'l', 'date'), ('CONCEPTO', 80, 'l', 'desc'), ('F.VALOR', 200, 'l'), ('COMPROBANTE', 235, 'l', 'ref'), ('ORIGEN', 300, 'l'), ('CANAL', 335, 'l'),
+             ('DEBITOS', 420, 'r', 'debit'), ('CREDITOS', 490, 'r', 'credit'), ('SALDOS', 560, 'r', 'balance')]
+    mv = moves(22, 111, 0.0, 300, 40000)
+    for m in mv:
+        if m['bal'] < 0: m['amt'] = abs(m['amt'])
+    bal = 0.0
+    for i, m in enumerate(mv): bal = round(bal + m['amt'], 2); m['bal'] = bal; m['day'] = 1 + (i // 2) * 2   # two movements a day
+    def icbc_close(text, money, y, last):
+        text(40, y, 'TOT.IMP.LEY COMP.:'); text(150, y, '0,00'); text(200, y, 'TOT.LEY COMP.$'); text(330, y, '0,00(*) SALDO FINAL AL 30/11/2026'); money(last, y)
+    out['icbc'] = statement('icbc' + suf + '.pdf', 'BANCO EJEMPLO ICB', [('INFORMACION SOBRE SU CAJA DE AHORRO EN PESOS     N 0000/00000000/00 C.B.U.: 0000000000000000000000', 0.0, mv)],
+        heads, date=lambda d: f"{d:02d}-{9 + (d - 1) * 3 // 28:02d}", neg='suffix', opening='SALDO ULTIMO EXTRACTO AL 31/08/2026',
+        top_lines=[(330, 'RESUMEN TRIMESTRAL'), (330, 'PERIODO 01-09-2026 AL 30-11-2026'), (330, 'HOJA N 0001')],
+        cols=lambda m: {300: '0171', 335: 'AEXT'}, day_end_balance=True, closing_row=icbc_close)
+    out['icbc'].update(first='2026-09-01', last='2026-11-21')   # dates without a year: all in 2026
     return out
 
 if __name__ == '__main__':

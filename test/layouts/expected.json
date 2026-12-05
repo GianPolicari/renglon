@@ -396,5 +396,19 @@
   "rows": 24,
   "opening": 40000.0,
   "closing": -179115.09
+ },
+ "icbc": {
+  "rows": 22,
+  "opening": 0.0,
+  "closing": 152867.05,
+  "first": "2026-09-01",
+  "last": "2026-11-21"
+ },
+ "icbc_chars": {
+  "rows": 22,
+  "opening": 0.0,
+  "closing": 152867.05,
+  "first": "2026-09-01",
+  "last": "2026-11-21"
  }
 }
