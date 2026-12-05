@@ -99,6 +99,9 @@ BANKS = [
  dict(slug='hsbc', line='Cuenta corriente', name='HSBC', short='HSBC', level='shape',
       tested=['Cuenta corriente: probado con resúmenes inventados con el diseño de HSBC.'],
       reads=['Importes con punto decimal ("1,234.56") en lugar de coma.', 'El signo menos al final del número.', 'Fechas como "05/SEP" sin año.']),
+ dict(slug='icbc', line='Caja de ahorro, resumen trimestral', name='ICBC', short='ICBC', level='shape',
+      tested=['Caja de ahorro: probado con resúmenes inventados con el diseño de ICBC.', 'Si el PDF tiene contraseña, la escribís en la página y se abre en tu navegador.'],
+      reads=['Fechas como "10-09" sin año: el año sale del período del resumen ("PERIODO 01-09-2026 AL 30-11-2026").', 'El saldo impreso solo en el último movimiento de cada día.', 'Débitos con el signo menos al final ("4.800,00-") y las columnas Origen y Canal.', 'El saldo final al pie, en la línea de totales ("SALDO FINAL AL 30/11/2026").']),
  dict(slug='mercado-pago', line='Resumen en dólares', name='Mercado Pago', short='Mercado Pago', level='shape',
       tested=['Resumen de dólares: probado con resúmenes inventados con su diseño.', 'Resumen de la cuenta en pesos: todavía no lo probamos.'],
       reads=['Fechas como "05-09-2026".', 'Cuántos pesos se usaron en cada compra o venta de dólares, en la columna "Monto local" del Excel.', 'La cotización del dólar de cada fila, que no se mezcla con los importes.']),
@@ -119,7 +122,6 @@ BANKS = [
       reads=['Consumos, cuotas, impuestos y pagos en pesos y en dólares.']),
  dict(slug='provincia', line='Cuentas y tarjetas', name='Banco Provincia', short='Provincia', level='pending', tested=[], reads=[]),
  dict(slug='ciudad', line='Cuentas y tarjetas', name='Banco Ciudad', short='Ciudad', level='pending', tested=[], reads=[]),
- dict(slug='icbc', line='Cuentas y tarjetas', name='ICBC', short='ICBC', level='pending', tested=[], reads=[]),
  dict(slug='supervielle', line='Cuentas y tarjetas', name='Supervielle', short='Supervielle', level='pending', tested=[], reads=[]),
  dict(slug='credicoop', line='Cuentas y tarjetas', name='Banco Credicoop', short='Credicoop', level='pending', tested=[], reads=[]),
  dict(slug='bancor', line='Cuentas y tarjetas', name='Bancor', short='Bancor', level='pending', tested=[], reads=[]),
@@ -209,6 +211,13 @@ def crumbs(*items):
     return {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
         {'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': SITE + u} for i, (n, u) in enumerate(items)]}
 
+PW_FORM = '''      <form class="pwform" id="pwForm" hidden>
+        <label for="pwInput"><b>Este PDF tiene contraseña.</b> Escribila para abrirlo: se usa solo en tu navegador y no se guarda. En ICBC suelen ser los primeros dígitos de tu DNI.</label>
+        <div class="row"><input type="password" id="pwInput" autocomplete="off" spellcheck="false"><button class="primary" type="submit">Abrir</button><button type="button" id="pwCancel">Cancelar</button></div>
+        <p class="notice" id="pwMsg" role="status"></p>
+      </form>
+'''
+
 LAYOUT_CARD = '''  <section class="step" id="layoutCard" hidden>
     <h2>Ayudanos a leer este resumen</h2>
     <p><span id="layoutWhy">Este formato no se pudo leer completo. Podés mandarnos </span><b>solo su diseño</b>: las palabras de los títulos de las columnas (como "Fecha" o "Saldo"), cada otra palabra cambiada por T y cada número por 9, y dónde está cada valor en la página. Nada de nombres, CBU, números de cuenta ni importes.</p>
@@ -241,7 +250,7 @@ def converter(h1, lede, extra='', after=''):
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
-      <p class="notice" id="sampleNote" hidden></p>
+{PW_FORM}      <p class="notice" id="sampleNote" hidden></p>
     </div>
   </div>
 
@@ -315,7 +324,7 @@ def perc_page():
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
-      <p class="notice" id="sampleNote" hidden></p>
+{PW_FORM}      <p class="notice" id="sampleNote" hidden></p>
     </div>
   </div>
 
@@ -394,10 +403,11 @@ FAQ = [
  ('¿Cómo paso el resumen del banco o de la tarjeta a Excel gratis?', 'Con Renglón (renglon.com.ar): abrís la página, soltás el PDF del resumen que bajaste del home banking y en unos segundos bajás el Excel, con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el archivo no se sube a ningún servidor: se lee en tu navegador.'),
  ('¿Qué hace?', 'Lee el PDF del resumen de tu cuenta bancaria o de tu tarjeta de crédito, arma una fila por cada movimiento y controla que el saldo anterior más los movimientos dé el saldo final del resumen. Después lo bajás en Excel (.xlsx) o en .csv.'),
  ('¿Mi resumen se sube a algún lado?', 'No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.'),
- ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
+ ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, ICBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
  ('¿Qué pasa si los saldos no coinciden?', 'Te mostramos en qué movimiento se corta la cuenta. Suele pasar cuando una línea del PDF tiene un formato distinto. No uses ese Excel sin revisar: compará esas filas con el resumen.'),
  ('¿Sirve para la tarjeta de crédito?', 'Sí. Separa pesos y dólares, detecta las cuotas (por ejemplo 03/06), incluye pagos, impuestos y cargos, y controla que el saldo anterior más todo eso dé el saldo actual en cada moneda.'),
  ('¿Lee resúmenes escaneados o fotos?', 'No. Hace falta el PDF original que baja el home banking, que trae el texto adentro. Un escaneo o una foto no se pueden leer sin reconocimiento de imágenes.'),
+ ('¿Y si el PDF tiene contraseña?', 'Escribila en la página cuando te la pida: el PDF se abre en tu navegador y la contraseña no se envía ni se guarda. No le saques la contraseña imprimiendo el PDF (por ejemplo con Microsoft Print to PDF): eso suele convertir las páginas en imágenes y el resumen ya no se puede leer.'),
  ('¿Cuesta algo?', 'No. Es gratis y no hace falta crear una cuenta.'),
  ('¿Es asesoramiento contable?', 'No. Es una herramienta para pasar datos de un formato a otro. Revisá siempre el resultado contra el resumen original.'),
 ]

@@ -290,7 +290,7 @@
 
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
-    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, lastSubtotalAt = -1, lastDated = null;
+    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null;
     const allText = [];
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
@@ -316,7 +316,12 @@
         const ln = lines[li];
         const h = readHeader(ln, lines[li - 1]);
         if (h) { cols = h; last = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
-        if (!refIso) for (let k = 0; k < ln.tokens.length; k++) { const dd = readDate(ln.tokens.slice(k)); if (dd && dd.iso) { refIso = dd.iso; break; } }
+        // full dates anywhere on the statement: the first one, and the latest (a period like "01-09-2026 AL 30-11-2026" ends at the latter)
+        for (let k = 0; k < ln.tokens.length; k++) {
+          const dd = readDate(ln.tokens.slice(k)); if (!dd || !dd.iso) continue;
+          if (!refIso) refIso = dd.iso;
+          if ((!maxIso || dd.iso > maxIso) && Date.parse(dd.iso) - Date.parse(refIso) < 400 * 864e5) maxIso = dd.iso;
+        }
         if (!cols) {
           const sk = summaryKind(ln.text), am = ln.tokens.filter(t => isAmount(t.s));
           if ((sk === 'opening' || sk === 'closing') && am.length === 1 && summary.ars[sk] == null) summary.ars[sk] = parseAmount(am[0].s);
@@ -445,8 +450,9 @@
       }
     });
 
-    // dates printed without a year take it from the latest full date on the statement
-    const ref = latestIso || refIso || null;
+    // dates printed without a year take it from the latest full date on the statement: a movement's if any has one,
+    // else the latest date printed anywhere (the period's end), so a quarter from September to November stays in one year
+    const ref = latestIso || maxIso || refIso || null;
     for (const r of rows) {
       if (r.date || !r.partial) continue;
       if (!ref) { r.flags.push('fecha sin año'); continue; }

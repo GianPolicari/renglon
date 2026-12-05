@@ -12,8 +12,8 @@
 
 ## Bancos y tarjetas
 - Probado con resúmenes reales: Banco Galicia, ARQ, Visa.
-- Probado con resúmenes inventados con el diseño de cada uno: Santander, BBVA, Banco Macro, Banco Nación, Banco Comafi, Banco Hipotecario, Banco Patagonia, HSBC, Mercado Pago, Mastercard, American Express, Cabal.
-- Todavía sin probar (puede funcionar igual): Banco Provincia, Banco Ciudad, ICBC, Supervielle, Banco Credicoop, Bancor, Banco Santa Fe, Brubank, Ualá, Naranja X.
+- Probado con resúmenes inventados con el diseño de cada uno: Santander, BBVA, Banco Macro, Banco Nación, Banco Comafi, Banco Hipotecario, Banco Patagonia, HSBC, ICBC, Mercado Pago, Mastercard, American Express, Cabal.
+- Todavía sin probar (puede funcionar igual): Banco Provincia, Banco Ciudad, Supervielle, Banco Credicoop, Bancor, Banco Santa Fe, Brubank, Ualá, Naranja X.
 
 ## Páginas
 - [Conversor](https://renglon.com.ar/): subir el PDF y bajar el Excel.

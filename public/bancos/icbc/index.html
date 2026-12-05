@@ -55,6 +55,11 @@
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
+      <form class="pwform" id="pwForm" hidden>
+        <label for="pwInput"><b>Este PDF tiene contraseña.</b> Escribila para abrirlo: se usa solo en tu navegador y no se guarda. En ICBC suelen ser los primeros dígitos de tu DNI.</label>
+        <div class="row"><input type="password" id="pwInput" autocomplete="off" spellcheck="false"><button class="primary" type="submit">Abrir</button><button type="button" id="pwCancel">Cancelar</button></div>
+        <p class="notice" id="pwMsg" role="status"></p>
+      </form>
       <p class="notice" id="sampleNote" hidden></p>
     </div>
   </div>
@@ -97,11 +102,11 @@
 
   <section class="step bank">
     <h2>El resumen de ICBC</h2>
-    <p><span class="badge none">Sin probar todavía</span></p>
-    <p>Todavía no tuvimos un resumen de ICBC para probar. Renglón lee los títulos de las columnas (Fecha, Concepto, Débitos, Créditos, Saldo) en lugar de usar una plantilla fija, así que puede funcionar igual: probalo.</p>
-    <h3>Qué tener en cuenta</h3>
-    <ul><li>Si es el resumen de una tarjeta Visa o Mastercard de este banco, suele tener el mismo diseño que las de otros bancos: mirá las páginas de esas tarjetas.</li><li>Si trae varias cuentas (pesos, dólares, cuenta corriente), cada una se controla por separado.</li><li>Si no se puede leer, mandanos solo su diseño desde esta página y lo sumamos.</li></ul>
-    <p>Renglón no está vinculado con ICBC.</p>
+    <p><span class="badge warn">Probado con ejemplos inventados</span></p>
+    <ul><li>Caja de ahorro: probado con resúmenes inventados con el diseño de ICBC.</li><li>Si el PDF tiene contraseña, la escribís en la página y se abre en tu navegador.</li></ul>
+    <h3>Qué tiene en cuenta</h3>
+    <ul><li>Fechas como &quot;10-09&quot; sin año: el año sale del período del resumen (&quot;PERIODO 01-09-2026 AL 30-11-2026&quot;).</li><li>El saldo impreso solo en el último movimiento de cada día.</li><li>Débitos con el signo menos al final (&quot;4.800,00-&quot;) y las columnas Origen y Canal.</li><li>El saldo final al pie, en la línea de totales (&quot;SALDO FINAL AL 30/11/2026&quot;).</li></ul>
+    <p>Los resúmenes cambian de diseño con el tiempo. Si el tuyo no sale bien, podés mandarnos solo su diseño, sin tus datos, desde esta misma página. Renglón no está vinculado con ICBC.</p>
   </section>
   <section class="step">
     <h2>Otros bancos y billeteras</h2>

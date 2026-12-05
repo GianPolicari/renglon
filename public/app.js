@@ -33,14 +33,48 @@
   const withTimeout = (p, ms, outcome, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Stop(outcome, msg)), ms))]);
   const isPdf = buf => String.fromCharCode.apply(null, new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).indexOf('%PDF-') !== -1;
 
+  // ---- password-protected statements (ICBC and others): the password is typed here, used by PDF.js in this page and
+  // kept only in memory for this visit, so the next statement with the same password opens by itself. It is never sent.
+  const PW_STOP = 'Este PDF tiene contraseña. Escribila para abrirlo (no sale de tu navegador), o bajá una copia sin contraseña desde el home banking.';
+  let lastPw = null;
+  function askPassword(wrong) {
+    const form = $('#pwForm'), inp = $('#pwInput');
+    if (!form.querySelector) return Promise.resolve(null);   // a page without the form
+    $('#pwMsg').textContent = wrong ? 'La contraseña no es correcta. Probá de nuevo.' : '';
+    form.hidden = false; inp.value = ''; inp.focus();
+    return new Promise(resolve => {
+      const done = v => { form.hidden = true; form.onsubmit = null; $('#pwCancel').onclick = null; resolve(v); };
+      form.onsubmit = e => { e.preventDefault(); if (inp.value) done(inp.value); };
+      $('#pwCancel').onclick = () => done(null);
+    });
+  }
+  // opens the document; the time limit stops while the person types the password
+  function openDoc(task) {
+    return new Promise((resolve, reject) => {
+      let timer = null, triedLast = false;
+      const arm = () => { clearTimeout(timer); timer = setTimeout(() => reject(new Stop('timeout', 'Abrir el PDF tardó demasiado.')), 15000); };
+      task.onPassword = (update, reason) => {
+        clearTimeout(timer);
+        if (lastPw && !triedLast) { triedLast = true; arm(); update(lastPw); return; }
+        $('#status').textContent = ''; $('#status').dataset.state = '';   // the form says it
+        askPassword(reason === 2 && !!task._askedOnce).then(pw => {   // 2: the password typed was wrong
+          task._askedOnce = true;
+          if (pw == null) { task.destroy(); reject(new Stop('password', PW_STOP)); return; }
+          lastPw = pw; $('#status').textContent = 'Leyendo el PDF…'; arm(); update(pw);
+        });
+      };
+      arm();
+      task.promise.then(d => { clearTimeout(timer); resolve(d); }, e => { clearTimeout(timer); reject(e); });
+    });
+  }
+
   async function extract(buf, run) {
     const task = (await pdfLib()).getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
       disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false });
-    task.onPassword = () => task.destroy();
     let doc;
-    try { doc = await withTimeout(task.promise, 15000, 'timeout', 'Abrir el PDF tardó demasiado.'); }
+    try { doc = await openDoc(task); }
     catch (e) {
-      if (e && e.name === 'PasswordException') throw new Stop('password', 'Este PDF tiene contraseña. Bajá una copia sin contraseña desde el home banking, o abrilo y guardalo de nuevo como PDF.');
+      if (e && e.name === 'PasswordException') throw new Stop('password', PW_STOP);
       throw e;
     }
     const started = performance.now();
@@ -79,7 +113,7 @@
       const pages = await extract(buf, run);
       if (run !== runId) return;
       lastPages = pages;
-      if (pages.reduce((a, p) => a + p.reduce((b, i) => b + i.str.length, 0), 0) < 50) return fail('no_text', 'Este PDF no tiene texto que se pueda leer (seguramente es un escaneo o una foto). Usá el PDF original del home banking.');
+      if (pages.reduce((a, p) => a + p.reduce((b, i) => b + i.str.length, 0), 0) < 50) return fail('no_text', 'Este PDF no tiene texto que se pueda leer: es un escaneo, una foto o una copia "impresa" a PDF (pasa al sacarle la contraseña con Microsoft Print to PDF). Usá el PDF original del home banking; si tiene contraseña, la podés escribir acá.');
       result = P.parse(pages);
       const ms = Math.round(performance.now() - t0);
       render(result, pages.length);

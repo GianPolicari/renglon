@@ -52,6 +52,11 @@
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
+      <form class="pwform" id="pwForm" hidden>
+        <label for="pwInput"><b>Este PDF tiene contraseña.</b> Escribila para abrirlo: se usa solo en tu navegador y no se guarda. En ICBC suelen ser los primeros dígitos de tu DNI.</label>
+        <div class="row"><input type="password" id="pwInput" autocomplete="off" spellcheck="false"><button class="primary" type="submit">Abrir</button><button type="button" id="pwCancel">Cancelar</button></div>
+        <p class="notice" id="pwMsg" role="status"></p>
+      </form>
       <p class="notice" id="sampleNote" hidden></p>
     </div>
   </div>

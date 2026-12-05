@@ -55,6 +55,11 @@
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
+      <form class="pwform" id="pwForm" hidden>
+        <label for="pwInput"><b>Este PDF tiene contraseña.</b> Escribila para abrirlo: se usa solo en tu navegador y no se guarda. En ICBC suelen ser los primeros dígitos de tu DNI.</label>
+        <div class="row"><input type="password" id="pwInput" autocomplete="off" spellcheck="false"><button class="primary" type="submit">Abrir</button><button type="button" id="pwCancel">Cancelar</button></div>
+        <p class="notice" id="pwMsg" role="status"></p>
+      </form>
       <p class="notice" id="sampleNote" hidden></p>
     </div>
   </div>
