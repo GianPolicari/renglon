@@ -158,6 +158,10 @@
       }
     }
     $('#results').hidden = !n;
+    // the balance check folds away when it closes, and opens by itself when it does not
+    $('#results').open = st !== 'ok';
+    const [pcls, ptxt] = STATE[st] || STATE['no-total'];
+    $('#sumState').className = 'pill ' + pcls; $('#sumState').textContent = (st === 'ok' ? '✓ ' : '') + ptxt;
     const q = $('#tfb'); q.hidden = isSample || !n; delete q.dataset.done;
     q.querySelector('.fbq').textContent = '¿Los saldos coinciden con tu resumen?'; q.querySelectorAll('button').forEach(b => { b.hidden = false; });
 
@@ -236,6 +240,15 @@
   }
   function showPerc() {
     const p = result && result.rows.length ? P.percepciones(result.rows) : null;
+    if (!PERC) {   // converter pages: one line that leads to the percepciones tool when this statement has them
+      const h = $('#percHint'), t = p && p.total;
+      h.hidden = !(t && (t.percepciones || t.devoluciones));
+      if (!h.hidden) {
+        const a = document.createElement('a'); a.href = '/percepciones/'; a.textContent = 'Sumá las de todo el año';
+        h.replaceChildren(`Este resumen tiene ${money(t.neto)} de percepciones del dólar tarjeta (neto de devoluciones). `, a, ' para pedir la devolución.');
+      }
+      return;
+    }
     const has = !!(p && p.lines.length);
     // on the percepciones page the sample is summed too (to show the table), and the first real statement replaces it
     if (has && (!isSample || PERC)) {
