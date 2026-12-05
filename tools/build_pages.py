@@ -218,17 +218,17 @@ LAYOUT_CARD = '''  <section class="step" id="layoutCard" hidden>
   </section>
 '''
 
-def converter(h1, lede, extra=''):
+def converter(h1, lede, extra='', after=''):
     """The converter (home page and every bank page): heading, upload panel, results, then `extra` before "Cómo funciona"."""
     return f'''  <div class="hero">
     <div>
       <h1>{h1}</h1>
       <p class="lede">{lede}</p>
-      <dl class="facts">
-        <div><dt>Privado</dt><dd>El archivo no sale de tu computadora ni de tu celular.</dd></div>
-        <div><dt>Controlado</dt><dd>Saldo anterior más movimientos tiene que dar el saldo final. Si no da, te marcamos dónde.</dd></div>
-        <div><dt>Listo para usar</dt><dd>Fechas como fechas e importes como números. Cuotas, pesos y dólares por separado.</dd></div>
-      </dl>
+      <ul class="facts">
+        <li><b>Privado.</b> El PDF no sale de tu computadora ni de tu celular.</li>
+        <li><b>Controlado.</b> Los saldos tienen que cerrar; si no, te marcamos dónde.</li>
+        <li><b>Gratis.</b> Sin registrarte y sin límite de resúmenes.</li>
+      </ul>
     </div>
     <div class="panel">
       <h2>Convertir un resumen</h2>
@@ -246,37 +246,25 @@ def converter(h1, lede, extra=''):
   </div>
 
 {LAYOUT_CARD}
-  <section class="step" id="dlCard" hidden>
-    <h2>Bajá el Excel</h2>
-    <div class="row"><button class="primary" id="dlX">Bajar en Excel (.xlsx)</button><button id="dlC">.csv en su lugar</button></div>
-    <p class="notice">Fechas como fechas e importes como números, listos para sumar o filtrar. <span class="badge warn">Beta</span> Compará los saldos con tu resumen antes de usarlo.</p>
-  </section>
-
   <section class="step" id="warnCard" hidden>
     <h2>Revisá antes de usarlo</h2>
     <ul class="warn" id="warns"></ul>
   </section>
 
-  <section class="step" id="results" hidden>
-    <h2>Control de saldos</h2>
-    <div class="sum" id="sum"></div>
+  <section class="step" id="dlCard" hidden>
+    <h2>Bajá el Excel</h2>
+    <div class="row"><button class="primary" id="dlX">Bajar en Excel (.xlsx)</button><button id="dlC">.csv en su lugar</button></div>
+    <p class="notice">Fechas como fechas e importes como números, listos para sumar o filtrar.</p>
+    <p class="perchint" id="percHint" hidden></p>
     <div class="feedback" id="tfb" hidden><span class="fbq">¿Los saldos coinciden con tu resumen?</span><button data-tfb="totals_match">Sí</button><button data-tfb="totals_differ">No</button></div>
   </section>
 
-  <section class="step perc" id="percCard" hidden>
-    <h2>Percepciones del dólar tarjeta</h2>
-    <p id="percNow" hidden></p>
-    <div id="percYear" hidden>
-      <p>Soltá tus otros resúmenes de tarjeta, de a uno: se van sumando acá por mes. No se guardan en ningún lado; si cerrás la página, se borran.</p>
-      <div class="tablewrap"><table>
-        <thead><tr><th>Mes</th><th class="n">Percepciones ($)</th><th class="n">Devoluciones ($)</th><th class="n">Neto ($)</th></tr></thead>
-        <tbody id="percRows"></tbody>
-        <tfoot><tr><th>Total del año <span class="tag" id="percCount"></span></th><td></td><td></td><th class="n" id="percTotal"></th></tr></tfoot>
-      </table></div>
-      <div class="row"><button class="primary" id="percX">Bajar las percepciones en Excel</button><button id="percReset">Empezar de nuevo</button></div>
+  <details class="more step-gap" id="results" hidden>
+    <summary><span>Control de saldos <span class="pill" id="sumState"></span></span></summary>
+    <div class="in">
+      <div class="sum" id="sum"></div>
     </div>
-    <p class="notice">Compará el neto de cada mes con "Mis Retenciones" en ARCA antes de pedir la devolución. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. <a href="/percepciones/">Cómo funciona</a>.</p>
-  </section>
+  </details>
 
   <details class="more step-gap" id="rowsCard" hidden>
     <summary><span>Movimientos leídos del PDF <span class="tag" id="rowCount"></span></span></summary>
@@ -292,24 +280,17 @@ def converter(h1, lede, extra=''):
       <li><b>Bajá el PDF del home banking</b>El resumen mensual de tu cuenta o de tu tarjeta, tal como lo da el banco.</li>
       <li><b>Soltalo en esta página</b>Se lee en tu navegador: no hay servidor que reciba el archivo.</li>
       <li><b>Revisá que los saldos cierren y bajá el Excel</b>Si los saldos cierran, el Excel está completo. Si no, te marcamos qué fila revisar.</li>
-    </ol>
+    </ol>{after}
   </section>'''
 
 def home():
-    extra = f'''
-  <section class="step">
-    <h2>Bancos y tarjetas probados</h2>
-    {bank_grid([b for b in BANKS if not b.get('card') and b['level'] != 'pending'], compact=True)}
-    <p>{CARDS_NOTE}</p>
-    {bank_grid([b for b in BANKS if b.get('card')], compact=True)}
-    <p class="more-link"><a href="/bancos/">Qué probamos con cada uno, y los que todavía no: Provincia, Ciudad, ICBC, Supervielle, Brubank, Ualá y más</a></p>
-  </section>
-  <section class="step">
-    <h2>¿Pagaste en dólares con la tarjeta?</h2>
-    <p>Si tu resumen de tarjeta trae el 30% a cuenta de Ganancias, Renglón lo suma por mes y descuenta lo que el banco te devolvió. Podés soltar varios resúmenes y te arma el total del año para pedir la devolución. <a href="/percepciones/">Cómo funciona</a>.</p>
-  </section>'''
+    tested = [b for b in BANKS if b['level'] != 'pending']
+    names = ['Galicia', 'Santander', 'BBVA', 'Macro', 'Nación']
+    extra = ''
+    after = f'''
+  <p class="banksline">Probado con {', '.join(names)} y {len(tested) - len(names)} bancos, billeteras y tarjetas más. <a href="/bancos/">Ver todos</a>.</p>'''
     body = converter('Tu resumen del banco o de la tarjeta, en Excel',
-                     'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra)
+                     'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo: se lee en tu navegador.',
          body, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
