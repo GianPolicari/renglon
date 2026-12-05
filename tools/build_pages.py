@@ -13,7 +13,7 @@ HEADER = f'''<header class="mast"><div class="in">
   <nav class="nav" aria-label="Secciones"><a href="/">Convertir</a><a href="/percepciones/">Percepciones</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a><a href="/siradig/">SiRADIG <span class="soon">pronto</span></a></nav>
 </div></header>'''
 FOOTER = f'''<footer class="foot"><div class="in">
-  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
+  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
   <p>{NAME} convierte datos; no es asesoramiento contable ni impositivo. Revisá el resultado contra tu resumen.</p>
 </div></footer>'''
 
@@ -365,6 +365,7 @@ def perc_page():
       <li><b>DEV.IMP. RG 5617</b>: la devolución del banco cuando pagaste esos consumos en dólares. Se resta, y en ARCA suele figurar como percepción anulada.</li>
       <li><b>IVA RG 4240</b> (servicios digitales) y las percepciones de <b>Ingresos Brutos</b>: las mostramos aparte en el Excel, porque no entran en esta devolución.</li>
     </ul>
+    <p><a href="/percepciones/devolucion/">Ver la guía completa, con lo que necesitás antes de empezar y los errores comunes</a>.</p>
     <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Si no sabés si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
     page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
@@ -378,6 +379,74 @@ PERC_LD = {
     'applicationCategory': 'FinanceApplication', 'operatingSystem': 'Cualquiera (navegador web)', 'inLanguage': 'es-AR', 'areaServed': {'@type': 'Country', 'name': 'Argentina'},
     'isAccessibleForFree': True, 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'ARS'},
 }
+
+def guide_page():
+    """The refund guide as its own article, for people who search the question before they look for a tool."""
+    src = [('ARCA: ¿Cómo realizar la solicitud de devolución?', 'https://www.arca.gob.ar/regimen-devolucion-percepciones/devolucion/solicitud.asp'),
+           ('ARCA: ¿Quiénes pueden solicitar la devolución?', 'https://www.afip.gob.ar/regimen-devolucion-percepciones/devolucion/requisitos.asp'),
+           ('ARCA: guías paso a paso del régimen', 'https://www.arca.gob.ar/regimen-devolucion-percepciones/ayuda/guias.asp')]
+    body = f"""  <p class="notice"><a href="/percepciones/">Percepciones</a> › Guía · Actualizada el 5 de diciembre de 2026</p>
+  <h1>Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso</h1>
+  <p class="lede">Si en 2026 pagaste en dólares con la tarjeta y no pagás Ganancias ni Bienes Personales, podés recuperar el 30% que te cobraron. Se pide desde el <b>1 de enero de 2027</b>. Si sos empleado en relación de dependencia, se carga en el SiRADIG hasta el <b>31 de marzo de 2027</b>.</p>
+  <section>
+  <h2>Qué es lo que se devuelve</h2>
+  <p>Cuando pagás algo en dólares con la tarjeta (Netflix, Spotify, una compra en una tienda del exterior, un pasaje), el banco te cobra un 30% extra "a cuenta de Ganancias". En el resumen aparece con nombres como <b>DB.RG 5617 30%</b> o <b>PERCEP. AFIP RG 4815 30%</b>. Si no estás inscripto en Ganancias ni en Bienes Personales, ARCA te lo devuelve.</p>
+  <p>No entran en esta devolución el IVA de servicios digitales (<b>IVA RG 4240</b>) ni las percepciones de <b>Ingresos Brutos</b>. Tampoco lo que el banco ya te devolvió cuando pagaste el resumen en dólares (<b>DEV.IMP. RG 5617</b>): en ARCA suele figurar como percepción anulada.</p>
+
+  <h2>Antes de empezar</h2>
+  <ul>
+    <li>CUIT y clave fiscal.</li>
+    <li>Una cuenta bancaria (CBU) registrada en ARCA: la plata se transfiere ahí.</li>
+    <li>Domicilio fiscal electrónico, donde ARCA te avisa si rechaza un pedido.</li>
+    <li>Los resúmenes de tu tarjeta de 2026, en PDF.</li>
+  </ul>
+
+  <h2>Paso 1: sumá cuánto te cobraron, mes por mes</h2>
+  <p>Soltá tus resúmenes de tarjeta en <a href="/percepciones/">la herramienta de percepciones de {NAME}</a>: busca esas líneas, resta lo que el banco te devolvió y te arma el neto de cada mes y el total del año. Los PDF se leen en tu navegador y no se suben a ningún servidor. Si el PDF tiene contraseña, la escribís ahí mismo.</p>
+
+  <h2>Paso 2: compará con "Mis Retenciones"</h2>
+  <p>Entrá a ARCA con tu clave fiscal, abrí el servicio <b>"Mis Retenciones"</b> y filtrá por impuesto y por el año 2026. Lo que figura en cada mes tendría que coincidir con tu tabla. Si falta alguna, todavía la podés agregar a mano en el paso 3, pero tené a mano el resumen que la muestra: ARCA revisa las percepciones que se cargan manualmente y te lo puede pedir.</p>
+
+  <h2>Paso 3: pedí la devolución según tu caso</h2>
+  <h3>No estás inscripto en Ganancias ni en Bienes Personales</h3>
+  <ol>
+    <li>Entrá con tu clave fiscal al servicio <b>"Devolución de percepciones"</b>.</li>
+    <li>Creá una solicitud nueva y elegí el período: es <b>una solicitud por cada mes</b> con percepciones.</li>
+    <li>El sistema lista las percepciones de ese mes y quién te las cobró. Revisalas contra tu tabla y agregá a mano las que falten.</li>
+    <li>Presentá la solicitud. Repetí con cada mes.</li>
+  </ol>
+  <p>Si se aprueba, ARCA transfiere la plata a la CBU que registraste. Si la rechaza, te avisa en tu domicilio fiscal electrónico.</p>
+  <h3>Sos empleado en relación de dependencia y te retienen Ganancias</h3>
+  <ol>
+    <li>Entrá a <b>"SiRADIG – Trabajador"</b> y abrí el formulario del período 2026.</li>
+    <li>En "Carga de formulario", andá a <b>"Otras retenciones, percepciones y pagos a cuenta"</b>.</li>
+    <li>Revisá las percepciones que aparecen precargadas, confirmalas y agregá las que falten.</li>
+    <li>Enviá el formulario a tu empleador antes del 31 de marzo de 2027. Tu empleador las descuenta en la liquidación anual de Ganancias.</li>
+  </ol>
+  <p>Si sos empleado pero no te retienen Ganancias, seguís el camino anterior: el servicio "Devolución de percepciones". Lo mismo para jubilados a los que no les retienen Ganancias.</p>
+  <h3>Estás inscripto en Ganancias o Bienes Personales</h3>
+  <p>No se devuelven aparte: se descuentan como pago a cuenta en tu declaración jurada anual, que vence a mitad de año.</p>
+
+  <h2>Errores comunes</h2>
+  <ul>
+    <li><b>Pedir lo que el banco ya devolvió.</b> Si pagaste el resumen en dólares, el banco te reintegró la percepción: restala.</li>
+    <li><b>Sumar el IVA de servicios digitales.</b> Va aparte y no entra en esta devolución.</li>
+    <li><b>Cargar a mano sin comprobante.</b> Guardá el resumen de cada percepción que agregues.</li>
+    <li><b>No tener la CBU registrada.</b> Sin eso la devolución no se puede transferir.</li>
+  </ul>
+  <p><a class="btn primary" href="/percepciones/">Sumar mis percepciones</a></p>
+
+  <h2>Fuentes</h2>
+  <ul>{''.join(f'<li><a href="{u}" rel="noopener">{html.escape(n)}</a></li>' for n, u in src)}</ul>
+  <p class="notice">{NAME} no está vinculado con ARCA y esto no es asesoramiento impositivo. Ante cualquier duda sobre si te corresponde la devolución, consultá con un contador.</p>
+  </section>"""
+    page('percepciones/devolucion', f'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso | {NAME}',
+         'Guía paso a paso para recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, cómo sumarlo, "Mis Retenciones", el servicio Devolución de percepciones y el SiRADIG.',
+         body, '/percepciones/devolucion',
+         ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
+              'datePublished': '2026-12-05', 'dateModified': '2026-12-05', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
+              'mainEntityOfPage': SITE + '/percepciones/devolucion/'},
+             crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'), ('Cómo pedir la devolución', '/percepciones/devolucion/'))])
 
 def siradig_page():
     body = f"""  <p><span class="badge warn">Próximamente: enero de 2027</span></p>
@@ -476,7 +545,7 @@ def not_found():
   <p class="lede">Esta página no existe o cambió de lugar. Volvé al <a href="/">conversor</a>.</p>''', '/404', index=False)
 
 def sitemap():
-    urls = ['/', '/percepciones/', '/siradig/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
+    urls = ['/', '/percepciones/', '/percepciones/devolucion/', '/siradig/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod></url>\n' for u in urls) + '</urlset>\n'
     (ROOT / 'sitemap.xml').write_text(xml)
     (ROOT / 'robots.txt').write_text(f'User-agent: *\nDisallow: /api/\n\nSitemap: {SITE}/sitemap.xml\n')
@@ -506,6 +575,7 @@ def llms():
 ## Páginas
 - [Conversor]({SITE}/): subir el PDF y bajar el Excel.
 - [Percepciones del dólar tarjeta]({SITE}/percepciones/): sumar por mes el 30% a cuenta de Ganancias desde los resúmenes, con varios PDF a la vez, y guía para pedir la devolución.
+- [Cómo pedir la devolución de percepciones]({SITE}/percepciones/devolucion/): guía paso a paso (Mis Retenciones, servicio Devolución de percepciones, SiRADIG).
 - [Del QR al SiRADIG]({SITE}/siradig/): próximamente (enero de 2027), leer el QR de las facturas para cargar deducciones en el SiRADIG.
 - [Bancos y tarjetas]({SITE}/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes]({SITE}/preguntas/)
@@ -513,5 +583,5 @@ def llms():
 """
     (ROOT / 'llms.txt').write_text(txt)
 
-home(); perc_page(); siradig_page(); bank_pages(); faq(); privacy(); terms(); not_found(); sitemap(); llms()
+home(); perc_page(); guide_page(); siradig_page(); bank_pages(); faq(); privacy(); terms(); not_found(); sitemap(); llms()
 print('pages built')
