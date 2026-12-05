@@ -47,6 +47,7 @@ p,li{max-width:68ch}
 .nav a{color:var(--navy-ink);opacity:.78;text-decoration:none;font-weight:500;font-size:15px;padding:4px 0;border-bottom:2px solid transparent}
 .nav a:hover{opacity:1}
 .nav a[aria-current]{opacity:1;border-bottom-color:var(--brass)}
+.nav .soon{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:inherit;border:1px solid var(--brass);border-radius:3px;padding:1px 5px;margin-left:4px;vertical-align:2px}
 
 .wrap{max-width:1120px;margin:0 auto;padding:44px 24px 56px}
 main{display:block}
@@ -169,11 +170,13 @@ details.more > .in{padding:0 18px 18px}
   .hero{grid-template-columns:1fr;gap:24px}
   /* on a phone the upload panel comes right after the pitch, before the three facts */
   .hero > div:first-child{display:contents}
-  .hero h1{order:1}.hero .lede{order:2;margin:0}.hero .panel{order:3}.hero .facts{order:4}
+  .hero h1{order:1}.hero .lede{order:2;margin:0}.hero .panel{order:3}.hero .facts,.hero .deadline{order:4}
   .how ol{grid-template-columns:1fr;gap:18px}
 }
 @media (max-width:640px){
   .mast .in{padding:14px 16px}
+  .nav{flex-wrap:wrap;gap:2px 16px}
+  .nav a{font-size:14px}
   .logo small{display:none}
   .wrap{padding:28px 16px 48px}
   .lede{font-size:16px}
@@ -213,3 +216,16 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
 @media (max-width:560px){.perc th,.perc td{padding:6px 6px;font-size:13px}.perc thead th{font-size:12px}}
 @media (max-width:860px){.has-result .facts{display:none}}
 @media (max-width:380px){table.rec th{white-space:normal;font-size:14px}table.rec td.n{font-size:15px}table.rec .op{width:16px;padding-right:2px}}
+
+/* percepciones page */
+.deadline{margin:0;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:0 var(--r) var(--r) 0;max-width:52ch}
+.perctotal{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:6px 0 16px}
+.perctotal span:first-child{font-weight:600}
+.perctotal b{font:600 34px/1.1 var(--serif);border-bottom:3px double var(--ink)}
+.percfiles{margin:14px 0 0;padding-left:20px;color:var(--muted);font-size:14px}
+.percfiles li{margin:3px 0}
+.percfiles li.skip{color:var(--warn)}
+ol.guide{padding-left:22px;line-height:1.55}
+ol.guide > li{margin:10px 0}
+ol.guide ul{margin:8px 0;padding-left:20px}
+@media (max-width:420px){.perc th,.perc td{white-space:normal;padding:6px 3px;font-size:12px}.perc td.n{white-space:nowrap}}

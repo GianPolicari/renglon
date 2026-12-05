@@ -17,7 +17,11 @@
   }
   const warmUp = () => { pdfLib().catch(() => {}); };
   if ('requestIdleCallback' in window) requestIdleCallback(warmUp, { timeout: 4000 }); else setTimeout(warmUp, 2000);
-  const $ = s => document.querySelector(s);
+  // pages carry different parts of the converter (the percepciones page has no balance check, download or rows):
+  // a part that is not on the page is a detached stand-in, so the code that fills it does nothing
+  const absent = new Map();
+  const $ = s => document.querySelector(s) || absent.get(s) || (absent.set(s, document.createElement('div')), absent.get(s));
+  const PERC = document.body.dataset.page === '/percepciones';   // the percepciones tool: several statements, summed by month
   const fmt = v => v == null ? '' : v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
   const T = (type, data) => { try { window.RenglonTelemetry && window.RenglonTelemetry.send(type, data); } catch (e) {} };
@@ -67,7 +71,7 @@
     result = null; lastLayout = null;
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
     const t0 = performance.now();
-    const fail = (outcome, msg, error) => { if (run !== runId) return; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); };
+    const fail = (outcome, msg, error) => { if (run !== runId) return { error: msg }; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); return { error: msg }; };
     if (buf.byteLength > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(buf.byteLength / 1048576).toFixed(1)} MB. El límite es 25 MB.`);
     if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF.');
     $('#status').textContent = 'Leyendo el PDF…'; $('#status').dataset.state = '';
@@ -80,8 +84,8 @@
       const ms = Math.round(performance.now() - t0);
       render(result, pages.length);
       showPerc();
-      // take the person to the download (and the checks under it) when it is off screen
-      const dl = $('#dlCard');
+      // take the person to the download (and the checks under it) when it is off screen; on the percepciones page, to the totals
+      const dl = PERC ? $('#percCard') : $('#dlCard');
       if (!dl.hidden && dl.getBoundingClientRect().top > innerHeight * 0.8) dl.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       const st = result.check.state;
       const outcome = !result.rows.length ? 'no_rows' : st === 'ok' ? 'ok' : st === 'mismatch' ? 'mismatch' : 'no_total';
@@ -91,6 +95,7 @@
       if (outcome === 'no_rows' && !isSample) $('#layoutCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
       T('convert', { fid, outcome, error: outcome === 'ok' ? null : outcome === 'no_rows' ? (result.diagnosis || 'layout_not_recognized') : outcome, software: result.kind, broker: result.issuer,
         pages: pages.length, rows: result.rows.length, sections: accts().length || 1, sections_ok: accts().length ? accts().filter(a => a.state === 'ok').length : (st === 'ok' ? 1 : 0), flagged: result.rows.filter(r => r.flags.length).length, ms, size_kb: sizeKb });
+      return outcome === 'no_rows' ? { error: $('#status').textContent } : {};
     } catch (e) {
       if (e instanceof Stop) return fail(e.outcome, e.message);
       console.error(e);
@@ -126,6 +131,11 @@
 
   function render(res, nPages) {
     const n = res.rows.length, st = res.check.state;
+    if (PERC) {   // only the percepciones matter here: no balance check, download or rows
+      $('#status').textContent = n ? `${baseName}: se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}.` : `${baseName}: no se encontraron movimientos. Puede que su formato todavía no esté soportado.`;
+      $('#status').dataset.state = n ? 'ok' : 'bad';
+      return;
+    }
     $('#status').textContent = !n ? 'No se encontraron movimientos en este PDF. Puede que su formato todavía no esté soportado.'
       : `Se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}. ` + (st === 'ok' ? 'Los saldos cierran.' : st === 'mismatch' ? 'Los saldos no cierran: revisá lo marcado abajo.' : 'No encontramos el saldo anterior o el final para controlar: compará con el resumen.');
     $('#status').dataset.state = !n ? 'bad' : st === 'ok' ? 'ok' : 'warn';
@@ -213,7 +223,8 @@
   const yearPerc = new Map();   // key: file + dates + total -> { name, bank, p }
   const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const monthName = ym => /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}` : ym;
-  const money = v => (v < 0 ? '− ' : '') + '$ ' + fmt(Math.abs(v || 0));
+  const money = v => (v < 0 ? '− ' : '') + '$\u00a0' + fmt(Math.abs(v || 0));
+  const num = v => (v < 0 ? '−\u00a0' : '') + fmt(Math.abs(v || 0));   // table cells: the heading says pesos
   function yearMonths() {
     const by = new Map();
     for (const { p } of yearPerc.values()) for (const m of p.months) {
@@ -226,10 +237,12 @@
   function showPerc() {
     const p = result && result.rows.length ? P.percepciones(result.rows) : null;
     const has = !!(p && p.lines.length);
-    if (has && !isSample) {
+    // on the percepciones page the sample is summed too (to show the table), and the first real statement replaces it
+    if (has && (!isSample || PERC)) {
+      if (!isSample) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
-      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p });
+      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample });
     }
     const now = $('#percNow');
     now.hidden = !has;
@@ -240,21 +253,30 @@
       const main = t.percepciones || t.devoluciones
         ? `En este resumen: ${money(t.percepciones)} de percepciones a cuenta de Ganancias` + (t.devoluciones ? ` y ${money(-t.devoluciones)} devueltos por el banco, neto ${money(t.neto)}` : '') + '.'
         : 'En este resumen no hay percepciones a cuenta de Ganancias.';
-      now.textContent = main + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample ? ' (Es el ejemplo: no se suma al año.)' : '');
+      now.textContent = main + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample && !PERC ? ' (Es el ejemplo: no se suma al año.)' : '');
     }
     const months = yearMonths().filter(m => m.percepciones || m.devoluciones), tb = $('#percRows'); tb.replaceChildren();
     for (const m of months) {
       const tr = document.createElement('tr');
-      for (const [v, cls] of [[monthName(m.ym), ''], [money(m.percepciones), 'n'], [m.devoluciones ? money(m.devoluciones) : '–', 'n'], [money(m.neto), 'n']]) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td); }
+      for (const [v, cls] of [[monthName(m.ym), ''], [num(m.percepciones), 'n'], [m.devoluciones ? num(m.devoluciones) : '–', 'n'], [num(m.neto), 'n']]) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td); }
       tb.appendChild(tr);
     }
     const tot = months.reduce((a, m) => r2(a + m.neto), 0);
     $('#percTotal').textContent = money(tot);
     $('#percCount').textContent = yearPerc.size === 1 ? '1 resumen sumado' : `${yearPerc.size} resúmenes sumados`;
     $('#percYear').hidden = !yearPerc.size;
-    $('#percCard').hidden = !has && !yearPerc.size;
+    // the statements summed, each with its own net, and the files that could not be read
+    const fl = $('#percFiles'); fl.replaceChildren();
+    for (const { name, bank, p: q, sample } of yearPerc.values()) {
+      const li = document.createElement('li');
+      li.textContent = `${name}${bank && !sample ? ' (' + bank + ')' : ''}${sample ? ' (ejemplo inventado)' : ''}: ` + (q.total.percepciones || q.total.devoluciones ? `neto ${money(q.total.neto)}` : 'sin percepciones a cuenta de Ganancias');
+      fl.appendChild(li);
+    }
+    for (const x of percSkipped) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
+    $('#percCard').hidden = !has && !yearPerc.size && !percSkipped.length;
   }
-  $('#percReset').addEventListener('click', () => { yearPerc.clear(); showPerc(); });
+  const percSkipped = [];   // percepciones page: "file: why it was not summed"
+  $('#percReset').addEventListener('click', () => { yearPerc.clear(); percSkipped.length = 0; $('#percNow').hidden = true; showPerc(); });
   $('#percX').addEventListener('click', () => {
     const months = yearMonths(); if (!months.length) return;
     const M = v => ({ money: v });
@@ -413,13 +435,27 @@
   // ---- file input, drag and drop, samples ----
   const input = $('#file'), drop = $('#drop');
   const own = () => { isSample = false; $('#sampleNote').hidden = true; };
-  input.addEventListener('change', async () => { const f = input.files[0]; if (f) { own(); handle(await f.arrayBuffer(), f.name); } input.value = ''; });
+  // the percepciones page takes several statements at once, read one after the other
+  async function take(list) {
+    const files = Array.from(list || []).slice(0, PERC ? 36 : 1); if (!files.length) return;
+    own();
+    if (PERC) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);   // your own statements replace the sample
+    for (const f of files) {
+      const out = await handle(await f.arrayBuffer(), f.name);
+      if (!PERC) continue;
+      if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
+      else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no tiene percepciones.`);
+      showPerc();
+    }
+    if (PERC && files.length > 1) { const st = $('#status'); st.textContent = `Se leyeron ${files.length} archivos.`; st.dataset.state = 'ok'; }
+  }
+  input.addEventListener('change', async () => { const fs = input.files; await take(fs); input.value = ''; });
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', async e => { const f = e.dataTransfer.files[0]; if (f) { own(); handle(await f.arrayBuffer(), f.name); } });
+  drop.addEventListener('drop', e => { take(e.dataTransfer.files); });
   drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
 
-  const SAMPLES = { cuenta: '/samples/sample_cuenta.pdf', importe: '/samples/sample_cuenta_importe.pdf', tarjeta: '/samples/sample_tarjeta.pdf' };
+  const SAMPLES = { cuenta: '/samples/sample_cuenta.pdf', importe: '/samples/sample_cuenta_importe.pdf', tarjeta: '/samples/sample_tarjeta.pdf', percepciones: '/samples/sample_tarjeta_consolidado.pdf' };
   async function demo(key) {
     const file = SAMPLES[key]; isSample = true;
     const a = document.createElement('a'); a.href = file; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Abrí el PDF de ejemplo';
@@ -429,6 +465,7 @@
   $('#demo1').addEventListener('click', () => demo('cuenta'));
   $('#demo2').addEventListener('click', () => demo('importe'));
   $('#demo3').addEventListener('click', () => demo('tarjeta'));
+  $('#demoPerc').addEventListener('click', () => demo('percepciones'));
   const wanted = new URLSearchParams(location.search).get('ejemplo');
   if (Object.prototype.hasOwnProperty.call(SAMPLES, wanted)) demo(wanted);
 })();
