@@ -380,12 +380,24 @@ PERC_LD = {
     'isAccessibleForFree': True, 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'ARS'},
 }
 
+GUIDE_FAQ = [
+ ('¿Cómo recupero las percepciones del dólar tarjeta?', 'Primero sumá cuánto te cobraron cada mes, con tus resúmenes de tarjeta. Después comparalo con "Mis Retenciones" en ARCA. Por último, pedí la devolución según tu caso: si no estás inscripto en Ganancias ni en Bienes Personales, en el servicio "Devolución de percepciones" de ARCA; si sos empleado y te retienen Ganancias, en el SiRADIG.'),
+ ('¿Desde cuándo puedo pedir la devolución de las percepciones de 2026?', 'Desde el 1 de enero de 2027. Si sos empleado en relación de dependencia y te retienen Ganancias, se cargan en el SiRADIG hasta el 31 de marzo de 2027.'),
+ ('¿Quién puede pedir la devolución?', 'Quien no está inscripto en Ganancias ni en Bienes Personales, con el servicio "Devolución de percepciones". Si sos empleado y te retienen Ganancias, las cargás en el SiRADIG. Si estás inscripto en Ganancias o Bienes Personales, no se devuelven aparte: se descuentan como pago a cuenta en tu declaración jurada anual.'),
+ ('¿Qué necesito para pedir la devolución?', 'CUIT y clave fiscal, una cuenta bancaria (CBU) registrada en ARCA, el domicilio fiscal electrónico y los resúmenes de tu tarjeta de 2026 en PDF.'),
+ ('¿Hay que hacer una solicitud por cada mes?', 'Sí. En el servicio "Devolución de percepciones" se presenta una solicitud por cada mes en el que te cobraron percepciones.'),
+ ('¿Cómo sé cuánto me cobraron en el año?', 'En el resumen de la tarjeta aparecen como DB.RG 5617 30% o PERCEP. AFIP RG 4815 30%. Con la herramienta de percepciones de Renglón podés soltar todos los resúmenes del año a la vez y te arma el neto de cada mes y el total, restando lo que el banco ya te devolvió. Los PDF se leen en tu navegador y no se suben a ningún servidor.'),
+ ('¿Qué hago si una percepción no aparece en "Mis Retenciones"?', 'La podés agregar a mano cuando pedís la devolución, pero guardá el resumen que la muestra: ARCA revisa las percepciones que se cargan manualmente y te lo puede pedir.'),
+ ('¿También se devuelve el IVA de servicios digitales?', 'No. El IVA de servicios digitales (IVA RG 4240) y las percepciones de Ingresos Brutos no entran en esta devolución. Tampoco lo que el banco ya te devolvió cuando pagaste el resumen en dólares (DEV.IMP. RG 5617).'),
+ ('¿A dónde me depositan la devolución?', 'Si se aprueba, ARCA transfiere la plata a la cuenta bancaria (CBU) que registraste. Si la rechaza, te avisa en tu domicilio fiscal electrónico.'),
+]
+
 def guide_page():
     """The refund guide as its own article, for people who search the question before they look for a tool."""
     src = [('ARCA: ¿Cómo realizar la solicitud de devolución?', 'https://www.arca.gob.ar/regimen-devolucion-percepciones/devolucion/solicitud.asp'),
            ('ARCA: ¿Quiénes pueden solicitar la devolución?', 'https://www.afip.gob.ar/regimen-devolucion-percepciones/devolucion/requisitos.asp'),
            ('ARCA: guías paso a paso del régimen', 'https://www.arca.gob.ar/regimen-devolucion-percepciones/ayuda/guias.asp')]
-    body = f"""  <p class="notice"><a href="/percepciones/">Percepciones</a> › Guía · Actualizada el 5 de diciembre de 2026</p>
+    body = f"""  <p class="notice"><a href="/percepciones/">Percepciones</a> › Guía · Actualizada el 11 de diciembre de 2026</p>
   <h1>Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso</h1>
   <p class="lede">Si en 2026 pagaste en dólares con la tarjeta y no pagás Ganancias ni Bienes Personales, podés recuperar el 30% que te cobraron. Se pide desde el <b>1 de enero de 2027</b>. Si sos empleado en relación de dependencia, se carga en el SiRADIG hasta el <b>31 de marzo de 2027</b>.</p>
   <section>
@@ -436,6 +448,11 @@ def guide_page():
   </ul>
   <p><a class="btn primary" href="/percepciones/">Sumar mis percepciones</a></p>
 
+  <h2>Preguntas frecuentes</h2>
+  <div class="faq">
+{chr(10).join(f'    <details><summary>{html.escape(q)}</summary><p>{html.escape(a)}</p></details>' for q, a in GUIDE_FAQ)}
+  </div>
+
   <h2>Fuentes</h2>
   <ul>{''.join(f'<li><a href="{u}" rel="noopener">{html.escape(n)}</a></li>' for n, u in src)}</ul>
   <p class="notice">{NAME} no está vinculado con ARCA y esto no es asesoramiento impositivo. Ante cualquier duda sobre si te corresponde la devolución, consultá con un contador.</p>
@@ -444,8 +461,9 @@ def guide_page():
          'Guía paso a paso para recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, cómo sumarlo, "Mis Retenciones", el servicio Devolución de percepciones y el SiRADIG.',
          body, '/percepciones/devolucion',
          ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
-              'datePublished': '2026-12-05', 'dateModified': '2026-12-05', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
+              'datePublished': '2026-12-05', 'dateModified': '2026-12-11', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
               'mainEntityOfPage': SITE + '/percepciones/devolucion/'},
+             {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in GUIDE_FAQ]},
              crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'), ('Cómo pedir la devolución', '/percepciones/devolucion/'))])
 
 def siradig_page():
