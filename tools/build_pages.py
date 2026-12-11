@@ -301,7 +301,7 @@ def home():
     body = converter('Tu resumen del banco o de la tarjeta, en Excel',
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
-         'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo: se lee en tu navegador.',
+         'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
          body, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
          ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD])
 
@@ -369,7 +369,7 @@ def perc_page():
     <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Si no sabés si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
     page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
-         'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de todos tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA paso a paso. Gratis y sin subir el archivo.',
+         'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
          body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
          ld=[PERC_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
 
@@ -457,8 +457,8 @@ def guide_page():
   <ul>{''.join(f'<li><a href="{u}" rel="noopener">{html.escape(n)}</a></li>' for n, u in src)}</ul>
   <p class="notice">{NAME} no está vinculado con ARCA y esto no es asesoramiento impositivo. Ante cualquier duda sobre si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
-    page('percepciones/devolucion', f'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso | {NAME}',
-         'Guía paso a paso para recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, cómo sumarlo, "Mis Retenciones", el servicio Devolución de percepciones y el SiRADIG.',
+    page('percepciones/devolucion', f'Devolución de percepciones del dólar tarjeta, paso a paso | {NAME}',
+         'Cómo recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, qué necesitás, "Mis Retenciones", el servicio de ARCA y el SiRADIG.',
          body, '/percepciones/devolucion',
          ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
               'datePublished': '2026-12-05', 'dateModified': '2026-12-11', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
