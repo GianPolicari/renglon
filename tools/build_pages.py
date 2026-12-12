@@ -8,10 +8,26 @@ SITE = 'https://renglon.com.ar'
 TODAY = datetime.date.today().isoformat()
 NAME = 'Renglón'
 
+# small line icons, drawn inline (the CSP allows no outside images or icon fonts); color comes from the text
+ICONS = {
+    'mark': '<path d="M5 7h14M5 12h9M5 17h11"/>',
+    'lock': '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'gift': '<path d="M20 12v8H4v-8M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 0 1 0-5c3 0 4 5 4 5zM12 7h4a2.5 2.5 0 0 0 0-5c-3 0-4 5-4 5z"/>',
+    'upload': '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    'cal': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+}
+def icon(name):
+    return f'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ICONS[name]}</svg>'
+
+# one color per tool (site.css): the body class picks it, the tabs show where you are
+TOOL_CLASS = {'resumen': '', 'perc': 't-perc', 'mono': 't-mono', 'siradig': 't-siradig'}
+
 HEADER = f'''<header class="mast"><div class="in">
-  <a class="logo" href="/"><b>{NAME}</b><small>Resúmenes bancarios y de tarjeta, sin subir tu archivo</small></a>
-  <nav class="nav" aria-label="Secciones"><a href="/">Convertir</a><a href="/percepciones/">Percepciones</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a><a href="/siradig/">SiRADIG <span class="soon">pronto</span></a></nav>
-</div></header>'''
+  <a class="logo" href="/"><span class="mark">{icon('mark')}</span><b>{NAME}</b></a>
+  <nav class="nav" aria-label="Secciones"><a href="/percepciones/devolucion/">Guías</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a></nav>
+</div></header>
+<nav class="tools" aria-label="Herramientas"><div class="in"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones</a><span>Monotributo <small>pronto</small></span><a href="/siradig/">SiRADIG <small>pronto</small></a></div></nav>'''
 FOOTER = f'''<footer class="foot"><div class="in">
   <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
   <p>{NAME} convierte datos; no es asesoramiento contable ni impositivo. Revisá el resultado contra tu resumen.</p>
@@ -19,12 +35,13 @@ FOOTER = f'''<footer class="foot"><div class="in">
 
 BASE_SCRIPTS = ['/assets/chrome.js', '/telemetry.js']
 
-def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True, index=True, ld=()):
+def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True, index=True, ld=(), tool='resumen'):
     url = f'{SITE}/{path}/' if path else f'{SITE}/'
     tags = '\n'.join(f'<script src="{src}"></script>' for src in BASE_SCRIPTS + list(scripts))
     # structured data (schema.org) for search engines and AI assistants: a data block, never run as a script
     ldjson = ''.join('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>\n' for x in ld)
     robots = '' if index else '<meta name="robots" content="noindex">\n'
+    cls = ' '.join(c for c in ('prose' if prose else '', TOOL_CLASS[tool]) if c)
     canon = f'<link rel="canonical" href="{url}">\n<meta property="og:url" content="{url}">\n' if index else ''
     out = f'''<!doctype html>
 <html lang="es-AR">
@@ -43,16 +60,16 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#102a43">
+<meta name="theme-color" content="#f7f6f2">
 <meta name="msvalidate.01" content="25D806B706928D1296FFFD9DD5906BC7">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preload" href="/assets/fonts/plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/source-serif-4-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/fraunces-latin-opsz-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 {ldjson}</head>
-<body data-software="{kind}" data-page="{page_id}"{' class="prose"' if prose else ''}>
+<body data-software="{kind}" data-page="{page_id}"{f' class="{cls}"' if cls else ''}>
 {HEADER}
 <div class="wrap">
   <main>
@@ -234,18 +251,18 @@ def converter(h1, lede, extra='', after=''):
       <h1>{h1}</h1>
       <p class="lede">{lede}</p>
       <ul class="facts">
-        <li><b>Privado.</b> El PDF no sale de tu computadora ni de tu celular.</li>
-        <li><b>Controlado.</b> Los saldos tienen que cerrar; si no, te marcamos dónde.</li>
-        <li><b>Gratis.</b> Sin registrarte y sin límite de resúmenes.</li>
+        <li>{icon('lock')}<span><b>Privado.</b> El PDF no sale de tu computadora ni de tu celular.</span></li>
+        <li>{icon('check')}<span><b>Controlado.</b> Los saldos tienen que cerrar; si no, te marcamos dónde.</span></li>
+        <li>{icon('gift')}<span><b>Gratis.</b> Sin registrarte y sin límite de resúmenes.</span></li>
       </ul>
     </div>
     <div class="panel">
-      <h2>Convertir un resumen</h2>
-      <p>Cuentas en pesos o en dólares y tarjetas de crédito. Gratis y sin registrarte.</p>
+      <h2 class="sr">Convertir un resumen</h2>
       <label class="drop" id="drop" tabindex="0">
         <input type="file" id="file" accept="application/pdf">
+        <span class="up">{icon('upload')}</span>
         <strong>Arrastrá el PDF acá</strong>
-        <small>El original del home banking, no una foto ni un escaneo. Hasta 25 MB.</small>
+        <small>Cuentas en pesos o en dólares y tarjetas de crédito. El original del home banking, no una foto ni un escaneo. Hasta 25 MB.</small>
         <span class="btn primary">Elegir archivo</span>
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
@@ -292,6 +309,17 @@ def converter(h1, lede, extra='', after=''):
     </ol>{after}
   </section>'''
 
+TOOLCARDS = '''
+
+  <section class="step">
+    <h2>Más herramientas</h2>
+    <div class="toolcards">
+      <a class="toolcard t-perc" href="/percepciones/"><b>Percepciones del dólar tarjeta</b><span>Sumá lo que te cobraron en el año y pedí la devolución a ARCA.</span><span class="go">Abrir</span></a>
+      <div class="toolcard t-mono"><span class="tag2">Pronto</span><b>Control del monotributo</b><span>Tu facturación del año contra el tope de tu categoría.</span></div>
+      <a class="toolcard t-siradig" href="/siradig/"><span class="tag2">Enero 2027</span><b>Del QR al SiRADIG</b><span>Tus facturas de médicos y alquiler, listas para cargar como deducciones.</span><span class="go">Ver más</span></a>
+    </div>
+  </section>'''
+
 def home():
     tested = [b for b in BANKS if b['level'] != 'pending']
     names = ['Galicia', 'Santander', 'BBVA', 'Macro', 'Nación']
@@ -302,7 +330,7 @@ def home():
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
-         body, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
+         body + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
          ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD])
 
 def perc_page():
@@ -311,15 +339,15 @@ def perc_page():
     <div>
       <h1>Sumá tus percepciones del dólar tarjeta</h1>
       <p class="lede">Soltá los resúmenes de tu tarjeta y te armamos, mes por mes, cuánto te cobraron del 30% a cuenta de Ganancias, descontando lo que el banco ya te devolvió. Gratis, y los PDF se leen en tu navegador: no se suben a ningún servidor.</p>
-      <p class="deadline"><b>La devolución de lo cobrado en 2026 se pide desde el 1 de enero de 2027.</b> Si trabajás en relación de dependencia, se carga en el SiRADIG hasta el 31 de marzo de 2027.</p>
+      <p class="deadline">{icon('cal')}<span><b>La devolución de lo cobrado en 2026 se pide desde el 1 de enero de 2027.</b> Si trabajás en relación de dependencia, se carga en el SiRADIG hasta el 31 de marzo de 2027.</span></p>
     </div>
     <div class="panel">
-      <h2>Tus resúmenes de tarjeta</h2>
-      <p>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces.</p>
+      <h2 class="sr">Tus resúmenes de tarjeta</h2>
       <label class="drop" id="drop" tabindex="0">
         <input type="file" id="file" accept="application/pdf" multiple>
+        <span class="up">{icon('upload')}</span>
         <strong>Arrastrá los PDF acá</strong>
-        <small>Los originales del home banking, no fotos ni escaneos.</small>
+        <small>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Los originales del home banking, no fotos ni escaneos.</small>
         <span class="btn primary">Elegir archivos</span>
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
@@ -330,15 +358,20 @@ def perc_page():
 
 {LAYOUT_CARD}
   <section class="step perc" id="percCard" hidden>
-    <h2>Tus percepciones, mes por mes</h2>
+    <h2>Tus percepciones</h2>
     <p id="percNow" hidden></p>
     <div id="percYear" hidden>
       <div class="perctotal"><span>Neto para pedir la devolución</span><b id="percTotal"></b><span class="tag" id="percCount"></span></div>
-      <div class="tablewrap"><table>
-        <caption class="sr">Percepciones por mes, en pesos</caption><thead><tr><th>Mes</th><th class="n">Percepciones ($)</th><th class="n">Devoluciones ($)</th><th class="n">Neto ($)</th></tr></thead>
-        <tbody id="percRows"></tbody>
-      </table></div>
-      <ul class="percfiles" id="percFiles"></ul>
+      <details class="more">
+        <summary><span>Ver mes por mes</span></summary>
+        <div class="in">
+          <div class="tablewrap"><table>
+            <caption class="sr">Percepciones por mes, en pesos</caption><thead><tr><th>Mes</th><th class="n">Percepciones ($)</th><th class="n">Devoluciones ($)</th><th class="n">Neto ($)</th></tr></thead>
+            <tbody id="percRows"></tbody>
+          </table></div>
+          <ul class="percfiles" id="percFiles"></ul>
+        </div>
+      </details>
       <div class="row"><button class="primary" id="percX">Bajar en Excel</button><button id="percReset">Empezar de nuevo</button></div>
     </div>
     <p class="notice">Antes de pedir la devolución, compará el neto de cada mes con "Mis Retenciones" en ARCA. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. No se guarda nada: si cerrás la página, se borra. ¿Querés también todos los movimientos? <a href="/">Pasá el resumen a Excel</a>.</p>
@@ -348,29 +381,28 @@ def perc_page():
     <h2>Cómo pedir la devolución, paso a paso</h2>
     <p>Cuando pagás algo en dólares con la tarjeta (una suscripción, una compra en una tienda del exterior, un pasaje), el banco te cobra un 30% más a cuenta de Ganancias. Si no pagás Ganancias ni Bienes Personales, esa plata se puede pedir de vuelta a ARCA.</p>
     <ol class="guide">
-      <li><b>Sumá tus resúmenes acá.</b> Te queda el neto de cada mes: percepciones menos lo que el banco te devolvió.</li>
-      <li><b>Compará con "Mis Retenciones".</b> Entrá a ARCA con tu clave fiscal, abrí "Mis Retenciones" y filtrá por el año. Cada mes tendría que coincidir con la tabla de arriba.</li>
-      <li><b>Pedí la devolución según tu caso:</b>
-        <ul>
-          <li><b>Empleado en relación de dependencia</b> (o jubilado al que le retienen Ganancias): en "SiRADIG – Trabajador", en el formulario del año, punto "Otras retenciones, percepciones y pagos a cuenta". Hasta el 31 de marzo.</li>
-          <li><b>No inscripto en Ganancias ni en Bienes Personales</b>: en el servicio "Devolución de Percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</li>
-          <li><b>Inscripto en Ganancias o Bienes Personales</b>: no se devuelve aparte. Se descuentan como pago a cuenta en tu declaración jurada anual.</li>
-        </ul>
-      </li>
+      <li><b>Sumá tus resúmenes acá.</b><span>Te queda el neto de cada mes: percepciones menos lo que el banco te devolvió.</span></li>
+      <li><b>Compará con "Mis Retenciones".</b><span>Entrá a ARCA con tu clave fiscal, abrí "Mis Retenciones" y filtrá por el año. Cada mes tendría que coincidir con lo que te armamos acá.</span></li>
+      <li><b>Pedí la devolución según tu caso.</b><span>Abrí el tuyo:</span></li>
     </ol>
+    <div class="cases">
+      <details><summary>Empleado en relación de dependencia</summary><p>O jubilado al que le retienen Ganancias: en "SiRADIG – Trabajador", en el formulario del año, punto "Otras retenciones, percepciones y pagos a cuenta". Hasta el 31 de marzo.</p></details>
+      <details><summary>No inscripto en Ganancias ni en Bienes Personales</summary><p>En el servicio "Devolución de Percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</p></details>
+      <details><summary>Inscripto en Ganancias o Bienes Personales</summary><p>No se devuelve aparte. Se descuentan como pago a cuenta en tu declaración jurada anual.</p></details>
+    </div>
     <h3>Cómo aparecen en el resumen</h3>
-    <ul>
-      <li><b>DB.RG 5617 30%</b>: Visa y American Express. El número entre paréntesis es el consumo sobre el que se calculó.</li>
-      <li><b>PERCEP. AFIP RG 4815 30%</b>: Mastercard en algunos bancos.</li>
-      <li><b>DEV.IMP. RG 5617</b>: la devolución del banco cuando pagaste esos consumos en dólares. Se resta, y en ARCA suele figurar como percepción anulada.</li>
-      <li><b>IVA RG 4240</b> (servicios digitales) y las percepciones de <b>Ingresos Brutos</b>: las mostramos aparte en el Excel, porque no entran en esta devolución.</li>
+    <ul class="codes">
+      <li><code>DB.RG 5617 30%</code> Visa y American Express. El número entre paréntesis es el consumo sobre el que se calculó.</li>
+      <li><code>PERCEP. AFIP RG 4815 30%</code> Mastercard en algunos bancos.</li>
+      <li><code>DEV.IMP. RG 5617</code> La devolución del banco cuando pagaste esos consumos en dólares. Se resta, y en ARCA suele figurar como percepción anulada.</li>
+      <li><code>IVA RG 4240</code> (servicios digitales) y las percepciones de <b>Ingresos Brutos</b>: las mostramos aparte en el Excel, porque no entran en esta devolución.</li>
     </ul>
     <p><a href="/percepciones/devolucion/">Ver la guía completa, con lo que necesitás antes de empezar y los errores comunes</a>.</p>
     <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Si no sabés si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
     page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
          'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
-         body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
+         body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'], tool='perc',
          ld=[PERC_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
 
 PERC_LD = {
@@ -459,7 +491,7 @@ def guide_page():
   </section>"""
     page('percepciones/devolucion', f'Devolución de percepciones del dólar tarjeta, paso a paso | {NAME}',
          'Cómo recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, qué necesitás, "Mis Retenciones", el servicio de ARCA y el SiRADIG.',
-         body, '/percepciones/devolucion',
+         body, '/percepciones/devolucion', tool='perc',
          ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
               'datePublished': '2026-12-05', 'dateModified': '2026-12-11', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
               'mainEntityOfPage': SITE + '/percepciones/devolucion/'},
@@ -482,7 +514,7 @@ def siradig_page():
     <p>Si pagaste en dólares con la tarjeta en 2026, ya podés <a href="/percepciones/">sumar tus percepciones</a> para pedir la devolución desde el 1 de enero.</p>
   </section>"""
     page('siradig', f'Del QR al SiRADIG (próximamente) | {NAME}',
-         'Próximamente: leé el QR de tus facturas y armá la lista de deducciones para cargar en el SiRADIG. Gratis y sin subir tus facturas.', body, '/siradig',
+         'Próximamente: leé el QR de tus facturas y armá la lista de deducciones para cargar en el SiRADIG. Gratis y sin subir tus facturas.', body, '/siradig', tool='siradig',
          ld=[crumbs(('Inicio', '/'), ('Del QR al SiRADIG', '/siradig/'))])
 
 FAQ = [
