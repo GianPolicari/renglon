@@ -643,9 +643,10 @@
   function percepciones(rows) {
     const months = new Map(), lines = [];
     const month = ym => { if (!months.has(ym)) months.set(ym, { ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 }); return months.get(ym); };
-    const charges = [], refunds = [];
+    const charges = [], refunds = [], usdPaid = [];
     for (const r of rows) {
-      const kind = taxKind(r.desc); if (!kind) continue;
+      const kind = taxKind(r.desc);
+      if (!kind) { if (r.type === 'pago' && r.usd < 0 && r.date) usdPaid.push(r.date); continue; }   // "SU PAGO EN USD": for the note below
       let v = pesosCharged(r); if (v == null) continue;
       const refund = DEV_RE.test(r.desc) || v < 0;
       v = refund ? -Math.abs(v) : Math.abs(v);
@@ -680,8 +681,25 @@
     const lastYm = charges.reduce((a, c) => (c.ym > a ? c.ym : a), '');
     const refunded = charges.some(c => c.left < c.pesos - 0.011);
     const pendiente = refunded ? r2(charges.filter(c => c.ym === lastYm).reduce((a, c) => a + c.left, 0)) : 0;
+    // Percepciones followed by a payment in dollars (within the next statement) that the bank never gave back. Some banks
+    // (Santander) let you take the percepción off when you pay the dollar balance in dollars: then no refund line shows,
+    // the percepción was never paid and must not be claimed. Others refund it in the next statement. It is only flagged.
+    const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+    const unpaid = charges.filter(c => c.ym !== lastYm && c.date && c.left >= c.pesos - 0.011 && usdPaid.some(d => days(c.date, d) > 0 && days(c.date, d) <= 50));
+    const sinDevolucion = r2(unpaid.reduce((a, c) => a + c.left, 0));
+    // the same percepción line in two different files: usually the holder's statement plus an additional card's own,
+    // or the same statement in two formats. Both are summed; the note asks to remove one.
+    const seen = new Map(), dup = new Map();
+    for (const l of lines) {
+      if (l.kind !== 'ganancias' || !l.file) continue;
+      const k = [l.date, l.desc.replace(/\s+/g, ' ').trim().toLowerCase(), l.pesos].join('|');
+      const f = seen.get(k);
+      if (f && f !== l.file) { const pk = [f, l.file].sort().join('\u0000'); const x = dup.get(pk) || { files: [f, l.file].sort(), lines: 0, pesos: 0 }; x.lines++; x.pesos = r2(x.pesos + l.pesos); dup.set(pk, x); }
+      else if (!f) seen.set(k, l.file);
+    }
     return { months: list, lines, total: { percepciones: sum('percepciones'), devoluciones: sum('devoluciones'), neto: sum('neto'), iva4240: sum('iva4240'), iibb: sum('iibb'),
-      anteriores: r2(refunds.filter(d => d.earlier).reduce((a, d) => a + d.pesos, 0)), pendiente, pendienteYm: pendiente > 0.011 ? lastYm : null } };
+      anteriores: r2(refunds.filter(d => d.earlier).reduce((a, d) => a + d.pesos, 0)), pendiente, pendienteYm: pendiente > 0.011 ? lastYm : null,
+      sinDevolucion, sinDevolucionYm: [...new Set(unpaid.map(c => c.ym))].sort(), repetidas: [...dup.values()] } };
   }
 
   const api = { parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer, percepciones, taxKind };

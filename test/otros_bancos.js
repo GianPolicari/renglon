@@ -46,4 +46,24 @@ const res = P.parse([page([[[40, 'CIERRE ANTERIOR'], [120, '28-Nov-26'], [220, '
 const pr = res.rows.find(r => /5617/.test(r.desc));
 ok(pr && pr.date === '2027-01-02', 'undated percepción takes the closing date: ' + (pr && pr.date));
 
+// Santander-style "restá la percepción al pagar": a percepción, then a payment in dollars, and no refund ever shows
+const pay = (date, usd, file) => ({ date, desc: 'SU PAGO EN USD', type: 'pago', usd, file });
+const pc = (date, ars, file, desc) => ({ date, desc: desc || 'DB RG 5617 (30%)', ars, file });
+t = P.percepciones([pc('2026-03-10', 4500, 'a.pdf'), pay('2026-03-28', -10, 'b.pdf'), pc('2026-04-10', 1200, 'b.pdf')]).total;
+ok(t.sinDevolucion === 4500 && t.sinDevolucionYm.join() === '2026-03', 'percepción never refunded after a USD payment ' + JSON.stringify(t));
+// refunded later: no note; the last month is left to "pendiente"; a payment in pesos is not a payment in dollars
+t = P.percepciones([pc('2026-03-10', 4500), pay('2026-03-28', -10), pc('2026-04-10', -4500, null, 'DEV RG 5617 (30%)')]).total;
+ok(!t.sinDevolucion, 'refunded percepción gets no note ' + JSON.stringify(t));
+t = P.percepciones([pc('2026-03-10', 4500), pay('2026-03-28', -10)]).total;
+ok(!t.sinDevolucion, 'last month is not flagged ' + JSON.stringify(t));
+t = P.percepciones([pc('2026-03-10', 4500), { date: '2026-03-28', desc: 'SU PAGO EN PESOS', type: 'pago', ars: -50000 }, pc('2026-04-10', 1200)]).total;
+ok(!t.sinDevolucion, 'payment in pesos is not flagged ' + JSON.stringify(t));
+
+// the holder's statement and an additional card's own statement repeat the same percepción
+t = P.percepciones([pc('2026-03-10', 4500, 'titular.pdf'), pc('2026-03-10', 4500, 'adicional.pdf'), pc('2026-03-12', 900, 'adicional.pdf')]).total;
+ok(t.repetidas.length === 1 && t.repetidas[0].lines === 1 && t.repetidas[0].pesos === 4500 && t.repetidas[0].files.join() === 'adicional.pdf,titular.pdf', 'repeated percepción across files ' + JSON.stringify(t.repetidas));
+// the same line twice in one file is two real charges, not a repeat
+t = P.percepciones([pc('2026-03-10', 4500, 'a.pdf'), pc('2026-03-10', 4500, 'a.pdf')]).total;
+ok(!t.repetidas.length && t.percepciones === 9000, 'two charges in one file are not a repeat ' + JSON.stringify(t));
+
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

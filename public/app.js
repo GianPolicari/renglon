@@ -270,6 +270,8 @@
     const out = [];
     if (t.anteriores) out.push(`El banco también devolvió ${money(-t.anteriores)} de percepciones de un resumen que no sumaste: no se restan de ningún mes. Si sumás ese resumen, se descuentan del mes que corresponde.`);
     if (t.pendiente) out.push(`El banco todavía no devolvió los ${money(t.pendiente)} de ${monthName(t.pendienteYm)}. Si pagás esos consumos en dólares, suele devolverlos en el resumen siguiente: esperá a tenerlo antes de pedir ese mes.`);
+    if (t.sinDevolucion) out.push(`Pagaste en dólares después de ${money(t.sinDevolucion)} de percepciones de ${t.sinDevolucionYm.map(monthName).join(', ')}, y el banco no muestra devolución. Si al pagar restaste la percepción (Santander y otros bancos lo permiten), no la pagaste: no la pidas y restala del neto.`);
+    for (const d of t.repetidas || []) out.push(`${d.files[0]} y ${d.files[1]} repiten ${d.lines === 1 ? 'una percepción' : d.lines + ' percepciones'} (${money(d.pesos)}): si es el mismo resumen o el de una tarjeta adicional que ya está en el del titular, sacá uno y volvé a sumar.`);
     return out;
   }
   function showPerc() {
@@ -290,7 +292,7 @@
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
       yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample,
-        rows: result.rows.filter(r => P.taxKind(r.desc)).map(r => Object.assign({}, r, { file: baseName })) });
+        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: baseName })) });
     }
     const now = $('#percNow');
     now.hidden = !has;
