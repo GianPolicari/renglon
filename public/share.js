@@ -56,7 +56,7 @@
   document.addEventListener('renglon:perc', e => {
     const d = e.detail || {};
     // only for the person's own statements (never the made-up sample) and when there is something to ask back
-    const show = !!(d.real && d.neto > 0);
+    const show = !!(d.neto > 0);   // DEMO BRANCH ONLY: also for the sample, for screenshots
     box.hidden = !show;
     if (!show) { cur = null; return; }
     cur = { neto: d.neto, year: d.years && d.years.length === 1 ? d.years[0] : '' };
