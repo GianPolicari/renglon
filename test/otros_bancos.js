@@ -66,4 +66,11 @@ ok(t.repetidas.length === 1 && t.repetidas[0].lines === 1 && t.repetidas[0].peso
 t = P.percepciones([pc('2026-03-10', 4500, 'a.pdf'), pc('2026-03-10', 4500, 'a.pdf')]).total;
 ok(!t.repetidas.length && t.percepciones === 9000, 'two charges in one file are not a repeat ' + JSON.stringify(t));
 
+// a summary under the total that repeats the percepción of the detail is not a second charge
+for (const sum of ['TOTAL PERCEPCIONES RG 5617', 'Incluye percepción RG 5617 a cuenta de Ganancias', 'PERCEPCION RG 5617 30%']) {
+  t = perc([page([H, [[40, '05-03-26'], [100, '123456'], [180, 'NETFLIX.COM'], ['R:540', '15,00']], [[40, '10-03-26'], [180, 'PERCEPCION RG 5617 30%'], ['R:460', '6.000,00']],
+    [[180, 'TOTAL CONSUMOS DEL PERIODO'], ['R:460', '6.000,00'], ['R:540', '15,00']], [[180, sum], ['R:460', '6.000,00']]])]);
+  ok(t.percepciones === 6000, `summary "${sum}" is not counted again ` + JSON.stringify(t));
+}
+
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
