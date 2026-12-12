@@ -127,6 +127,11 @@
       if (n && isAmount(t.s) && /^[-−]$/.test(n.s) && n.x - t.r < 6) { merged.push({ s: t.s + '-', x: t.x, r: n.r }); i++; continue; }
       merged.push(t);
     }
+    // "1.234,56 CR" (credit): the amount is a negative one
+    for (let i = merged.length - 2; i >= 0; i--) {
+      const t = merged[i], n = merged[i + 1];
+      if (/^CR\.?$/i.test(n.s) && isAmount(t.s) && !/[-−)]$/.test(t.s) && n.x - t.r < 10) { merged.splice(i, 2, Object.assign({}, t, { s: t.s + '-', r: n.r })); }
+    }
     return merged;
   }
 
@@ -263,6 +268,20 @@
     return false;
   }
   const CUOTA_RE = /^(?:c\.?|cuota)?\s?(\d{1,2})\/(\d{1,2})$/i;
+  // "Cuota 1 de 3" or "01 de 03" under a "Cuotas" heading: read as "01/03"
+  function joinCuotas(cols, list) {
+    const cc = cols.find(c => c.role === 'cuota'), out = [];
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], b = list[i + 1], c = list[i + 2];
+      if (b && c && /^\d{1,2}$/.test(a.s) && /^de$/i.test(b.s) && /^\d{1,2}$/.test(c.s) && +a.s >= 1 && +a.s <= +c.s) {
+        const named = out.length && /^cuotas?:?$/i.test(out[out.length - 1].s);
+        const under = cc && a.x <= cc.r + 30 && c.r >= cc.x - 30;
+        if (named || under) { const x = named ? out.pop().x : a.x; out.push({ s: `${a.s}/${c.s}`, x, r: c.r }); i += 2; continue; }
+      }
+      out.push(a);
+    }
+    return out;
+  }
 
   // ---- issuer --------------------------------------------------------------------------------
   const ISSUERS = [
@@ -395,12 +414,12 @@
           const row = { date: d.iso || null, partial: d.partial || null, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags: [] };
           if (d.iso && (!latestIso || d.iso > latestIso)) latestIso = d.iso;
           const text = [];
-          for (const t of toks.slice(d.used)) {
+          for (const t of joinCuotas(cols, toks.slice(d.used))) {
             if (isAmount(t.s) && moneyColumn(cols, t)) {
               const c = moneyColumn(cols, t);
               const v = parseAmount(t.s);
               const role = t.cur === 'USD' && cols.some(k => k.role === 'usd') ? 'usd' : c.role;
-              if (row[role] == null) row[role] = v; else row.flags.push('dos importes en la misma columna');
+              if (row[role] == null) { row[role] = v; if (role === 'amount' && t.cur) row.amountCur = t.cur; } else row.flags.push('dos importes en la misma columna');
               continue;
             }
             const cm = CUOTA_RE.exec(t.s);
@@ -451,7 +470,11 @@
           const text = [];
           for (const t of toks) {
             const c = isAmount(t.s) ? moneyColumn(cols, t) : null;
-            if (c) { if (row[c.role] == null) row[c.role] = parseAmount(t.s); continue; }
+            if (c) {
+              const role = t.cur === 'USD' && cols.some(k => k.role === 'usd') ? 'usd' : c.role;
+              if (row[role] == null) { row[role] = parseAmount(t.s); if (role === 'amount' && t.cur) row.amountCur = t.cur; }
+              continue;
+            }
             const mid = (t.x + t.r) / 2, refCol = cols.find(k => k.role === 'ref' && Math.abs(mid - k.c) < 40);
             if (refCol && !row.ref && /^\d{3,}$/.test(t.s)) { row.ref = t.s; continue; }
             if (takeLocal(cols, row, t)) continue;
@@ -503,8 +526,11 @@
     if (kind === 'cuenta' && rows.length && !rows.some(r => r.balance != null || r.debit != null || r.credit != null)
         && (summary.ars.minimum != null || /total a pagar|pago m[ií]nimo|tarjeta de cr[eé]dito/i.test(text6))) {
       kind = 'tarjeta';
-      for (const r of rows) { r.ars = r.amount; r.amount = null; }
+      // one "Monto" column for both currencies: the amounts written "US$ 9,99" are dollars (when others are not)
+      const mixed = rows.some(r => r.amountCur === 'USD') && rows.some(r => r.amount != null && r.amountCur !== 'USD');
+      for (const r of rows) { if (mixed && r.amountCur === 'USD') r.usd = r.amount; else r.ars = r.amount; r.amount = null; }
     }
+    for (const r of rows) delete r.amountCur;
     // signed amount of every movement (credits positive, debits negative) for bank accounts
     if (kind === 'cuenta') {
       for (const r of rows) {
@@ -523,6 +549,14 @@
         : lastSubtotalAt >= 0 ? (i < lastSubtotalAt ? 'consumo' : 'cargo')
         : (r.ref || r.cuota) ? 'consumo' : 'cargo';
     });
+    // a purchase given back with no voucher number ("DEVOLUCION COMPRA", among the purchases) reads as a payment above;
+    // it is part of "Total consumos" when counting it there is exactly what makes that total match
+    if (kind === 'tarjeta' && lastSubtotalAt >= 0) for (const key of ['ars', 'usd']) {
+      const sub = summary[key].subtotal; if (sub == null) continue;
+      const consumos = r2(rows.reduce((a, r) => a + (r.type === 'consumo' ? r[key] || 0 : 0), 0));
+      const back = rows.filter((r, i) => i < lastSubtotalAt && r.type === 'pago' && (r[key] || 0) < 0 && !/\bpagos?\b/i.test(r.desc));
+      if (back.length && Math.abs(consumos - sub) > 0.011 && Math.abs(r2(consumos + back.reduce((a, r) => a + r[key], 0)) - sub) <= 0.011) for (const r of back) r.type = 'consumo';
+    }
     // newest first (some banks print it that way): each account's movements go in date order, so balances can be followed
     sections.forEach((x, idx) => {
       const seg = rows.filter(r => r.acct === idx), d = seg.map(r => r.date).filter(Boolean);
