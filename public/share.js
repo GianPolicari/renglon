@@ -61,7 +61,7 @@
     if (!show) { cur = null; return; }
     cur = { neto: d.neto, year: d.years && d.years.length === 1 ? d.years[0] : '' };
     wa.href = 'https://wa.me/?text=' + encodeURIComponent(message(cur, 'whatsapp'));
-    if (imgBtn) prepare(cur).catch(() => {});   // ready before the press, so sharing it keeps the tap's permission
+    if (imgBtn) prepare(cur).then(b => { const r = new FileReader(); r.onload = () => { let i = document.getElementById('demoImg'); if (!i) { i = document.createElement('img'); i.id = 'demoImg'; i.alt = 'imagen para compartir'; i.style.cssText = 'display:block;width:600px;max-width:100%;margin:12px 0;border:1px solid #ccc'; box.appendChild(i); } i.src = r.result; }; r.readAsDataURL(b); }).catch(() => {});   // DEMO: show the image   // ready before the press, so sharing it keeps the tap's permission
   });
 
   wa.addEventListener('click', () => { if (cur) T('share', { format: 'whatsapp' }); });
