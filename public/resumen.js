@@ -436,7 +436,8 @@
         for (const j of [li + 1, li - 1]) { const o = lines[j]; if (o && Math.abs(o.y - ln.y) <= 10 && dateOnly(o)) { nd = dateOnly(o); break; } }
         if (!nd && groupDate && (!last || groupDate !== last.groupDate)) nd = groupDate;
         // a tax line with no date right after "Total consumos" or at the top of a page (nothing above it to take the date from)
-        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(ln.text);
+        // (not a summary that repeats them: "Total percepciones RG 5617", "Incluye percepción…")
+        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(ln.text) && !SUMMARY_TAX_RE.test(ln.text);
         if (amounts.some(t => moneyColumn(cols, t)) && (last || nd || near14 || taxAlone) && toks.some(t => !isAmount(t.s)) && !kind) {
           // taxes and charges printed under the last movement without a date (common on card statements)
           const blank = (date, partial, flags) => ({ date, partial, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags });
@@ -444,7 +445,8 @@
             : nd ? blank(nd.iso || null, nd.partial || null, [])
             : last ? blank(last.date, last.partial, ['sin fecha en el resumen: se usó la del movimiento anterior'])
             : blank(lastDated, null, ['sin fecha en el resumen: se usó la del movimiento anterior']);
-          if (!near14 && !nd && taxKind(ln.text)) row.undatedTax = true;   // dated with the closing date below, when the statement prints one
+          if (!near14 && !nd && taxKind(ln.text)) row.undatedTax = true;
+          if (taxAlone) row.taxAlone = true;   // dated with the closing date below, when the statement prints one
           if (nd && nd.iso && (!latestIso || nd.iso > latestIso)) latestIso = nd.iso;
           const text = [];
           for (const t of toks) {
@@ -482,6 +484,13 @@
     }
     for (const r of rows) delete r.partial;
     // card taxes printed without a date are charged on the closing date: that is the month ARCA lists them in
+    // a tax line read on its own that repeats one already in the detail (same tax, same amount) is a summary, not a second charge
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i]; if (!r.taxAlone) continue;
+      const k = taxKind(r.desc), v = r.ars != null ? Math.abs(r.ars) : null;
+      if (v != null && rows.some(o => o !== r && !o.taxAlone && o.ars != null && Math.abs(o.ars) === v && taxKind(o.desc) === k)) rows.splice(i, 1);
+      else delete r.taxAlone;
+    }
     for (const r of rows) {
       if (r.undatedTax && cierreIso && r.date !== cierreIso && Math.abs(Date.parse(cierreIso) - Date.parse(r.date || cierreIso)) < 62 * 864e5) {
         r.date = cierreIso; r.flags = r.flags.filter(f => !/^sin fecha/.test(f)).concat('sin fecha en el resumen: se usó la del cierre');
@@ -606,6 +615,7 @@
   // and refund it as "DEV.IMP. RG 5617". IVA RG 4240 (digital services) and IIBB percepciones are shown apart: they are not part of that refund.
   // Other wordings seen or likely on other banks: "R.G. N° 5617", "Res. Gral. 5617", "PERC.GANANCIAS", "PERCEP. A CTA GCIAS.",
   // "PERCEPCION A CUENTA DEL IMPUESTO A LAS GANANCIAS", "PERC. BS. PERSONALES", "PERCEPCION AFIP 30%" (the only 30% percepción).
+  const SUMMARY_TAX_RE = /\b(total(es)?|subtotal|incluye|incluido|saldo)\b/i;
   const PERC_RE = /\bR\.?\s*G\.?\s*(?:N[°ºo]?\.?\s*)?(?:5617|4815|5463|5272|5232)\b|\bres(?:\.|oluci[oó]n)?\s*(?:gral\.?|general)\s*(?:N[°ºo]?\.?\s*)?(?:afip\s+|arca\s+)?(?:5617|4815|5463|5272|5232)\b|\bperc(?:ep(?:ci[oó]n)?)?\.?\s*(?:a\s+(?:cuenta|cta\.?)\s+(?:de(?:l)?\s+)?)?(?:imp(?:uesto)?\.?\s+(?:a\s+las\s+)?)?(?:ganancias|gcias\b|(?:bs\.?|bienes)\s*pers)|impuesto\s+a\s+las\s+ganancias|\bimp\.?\s+ganancias/i;
   const PERC30_RE = /\bperc(?:ep(?:ci[oó]n)?)?\b.*\b30\s?%|\b30\s?%.*\bperc(?:ep(?:ci[oó]n)?)?\b/i;
   const NOT30_RE = /\biva\b|\biibb\b|ingresos\s+brutos|sellos|\bpa[ií]s\b/i;
