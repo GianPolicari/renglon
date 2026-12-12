@@ -13,13 +13,13 @@ import { logCrawl, scanMentions, pingIndexNow, adminVisibility, adminVisibilityP
 
 const MAX_BODY = 2048;                 // bytes per event
 const DAILY_EVENT_CAP = 50000;         // hard stop to stay far inside the D1 free tier
-const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror']);
+const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share']);
 const OUTCOMES = new Set(['ok', 'mismatch', 'no_total', 'no_rows', 'no_text', 'error', 'password', 'too_large', 'too_many_pages', 'timeout', 'not_pdf', 'too_much_text']);
 // kind of statement: bank account or credit card
 const SOFTWARE = new Set(['cuenta', 'tarjeta', 'other']);
 // issuer detected in the PDF (column name kept as 'broker' to share the admin panel code)
 const BROKERS = new Set(['galicia', 'santander', 'nacion', 'provincia', 'bbva', 'macro', 'ciudad', 'icbc', 'supervielle', 'patagonia', 'credicoop', 'hsbc', 'bancor', 'santafe', 'hipotecario', 'comafi', 'columbia', 'brubank', 'arq', 'uala', 'mercadopago', 'naranjax', 'amex', 'visa', 'mastercard', 'cabal', 'sample', 'unknown']);
-const FORMATS = new Set(['xlsx', 'csv']);
+const FORMATS = new Set(['xlsx', 'csv', 'whatsapp', 'image']);   // download formats, and how a result was shared (share)
 const PAGES = new Set(['/', '/admin', '/preguntas', '/privacidad', '/terminos', '/404', '/percepciones', '/percepciones/devolucion', '/siradig']);
 const REF_SOURCES = new Set(['direct', 'google', 'bing', 'duckduckgo', 'reddit', 'facebook', 'instagram', 'linkedin', 'x', 'youtube', 'whatsapp', 'chatgpt', 'perplexity', 'email', 'other', ...VIS_REF_SOURCES]);
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
