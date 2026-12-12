@@ -266,8 +266,12 @@
   // every statement read is summed together, so a refund in one statement lowers the month of the percepción it gives back
   const yearCalc = () => P.percepciones([].concat(...[...yearPerc.values()].map(x => x.rows)));
   // the lines under the table: refunds of statements not read, and the last month's percepciones the bank may still give back
-  function yearNotes(t) {
-    const out = [];
+  function yearNotes(yc) {
+    const t = yc.total, out = [];
+    // statements of two years: ARCA takes the refund request one year at a time
+    const years = [...new Set(yc.months.filter(m => m.percepciones || m.devoluciones).map(m => m.ym.slice(0, 4)))].filter(y => /^\d{4}$/.test(y)).sort();
+    if (years.length > 1) out.push(`Sumaste meses de ${years.slice(0, -1).join(', ')} y ${years[years.length - 1]}, y la devolución se pide por año: ` +
+      years.map(y => `${y} suma ${money(r2(yc.months.filter(m => m.ym.startsWith(y)).reduce((a, m) => a + m.neto, 0)))}`).join(' y ') + ' de neto.');
     if (t.anteriores) out.push(`El banco también devolvió ${money(-t.anteriores)} de percepciones de un resumen que no sumaste: no se restan de ningún mes. Si sumás ese resumen, se descuentan del mes que corresponde.`);
     if (t.pendiente) out.push(`El banco todavía no devolvió los ${money(t.pendiente)} de ${monthName(t.pendienteYm)}. Si pagás esos consumos en dólares, suele devolverlos en el resumen siguiente: esperá a tenerlo antes de pedir ese mes.`);
     if (t.sinDevolucion) out.push(`Pagaste en dólares después de ${money(t.sinDevolucion)} de percepciones de ${t.sinDevolucionYm.map(monthName).join(', ')}, y el banco no muestra devolución. Si al pagar restaste la percepción (Santander y otros bancos lo permiten), no la pagaste: no la pidas y restala del neto.`);
@@ -326,7 +330,7 @@
         + (q.total.anteriores ? ` y ${money(-q.total.anteriores)} devueltos por el banco` : '');
       fl.appendChild(li);
     }
-    for (const x of yearNotes(yc.total)) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
+    for (const x of yearNotes(yc)) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
     for (const x of percSkipped) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
     $('#percCard').hidden = !has && !yearPerc.size && !percSkipped.length;
   }
@@ -342,7 +346,7 @@
     R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map(c => ({ f: `SUM(${col(c)})`, s: 'totalMoney' }))], []);
     R.push([{ v: 'Resúmenes sumados', s: 'section' }]);
     for (const { name, bank } of yearPerc.values()) R.push([{ v: name + (bank ? ' (' + bank + ')' : ''), s: 'plain' }]);
-    for (const x of yearNotes(yc.total)) R.push([], [{ v: x, s: 'note' }]);
+    for (const x of yearNotes(yc)) R.push([], [{ v: x, s: 'note' }]);
     R.push([], [{ v: 'Compará el neto de cada mes con "Mis Retenciones" en ARCA antes de pedir la devolución. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. El IVA RG 4240 y las percepciones de Ingresos Brutos no entran en esta devolución.', s: 'note' }],
       [{ v: 'Renglón convierte datos y no es asesoramiento contable ni impositivo. Los PDF se leyeron en tu navegador y no se subieron a ningún servidor.', s: 'note' }]);
     const last = R.length;
