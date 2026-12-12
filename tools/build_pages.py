@@ -362,7 +362,7 @@ def perc_page():
     <ul>
       <li><b>DB.RG 5617 30%</b>: Visa y American Express. El número entre paréntesis es el consumo sobre el que se calculó.</li>
       <li><b>PERCEP. AFIP RG 4815 30%</b>: Mastercard en algunos bancos.</li>
-      <li><b>DEV.IMP. RG 5617</b>: la devolución del banco cuando pagaste esos consumos en dólares. Se resta, y en ARCA suele figurar como percepción anulada.</li>
+      <li><b>DEV.IMP. RG 5617</b>: la devolución del banco cuando pagaste esos consumos en dólares. Se resta del mes de la percepción que devuelve, aunque llegue en el resumen siguiente: por eso conviene sumar los resúmenes de todo el año juntos. En ARCA suele figurar como percepción anulada.</li>
       <li><b>IVA RG 4240</b> (servicios digitales) y las percepciones de <b>Ingresos Brutos</b>: las mostramos aparte en el Excel, porque no entran en esta devolución.</li>
     </ul>
     <p><a href="/percepciones/devolucion/">Ver la guía completa, con lo que necesitás antes de empezar y los errores comunes</a>.</p>

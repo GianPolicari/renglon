@@ -479,8 +479,11 @@
       }
     }
     // card statements: what each line is, so purchases can be checked against the statement's own "Total consumos"
+    // a purchase given back in the same statement (negative, with its voucher number, among the purchases) is part of "Total consumos"
     if (kind === 'tarjeta') rows.forEach((r, i) => {
-      r.type = (r.ars || 0) < 0 || (r.usd || 0) < 0 ? 'pago'
+      const neg = (r.ars || 0) < 0 || (r.usd || 0) < 0;
+      r.type = neg && r.ref && i < lastSubtotalAt ? 'consumo'
+        : neg ? 'pago'
         : lastSubtotalAt >= 0 ? (i < lastSubtotalAt ? 'consumo' : 'cargo')
         : (r.ref || r.cuota) ? 'consumo' : 'cargo';
     });
@@ -593,24 +596,58 @@
     if (r.amount != null) return -r.amount;
     return null;
   }
-  // totals by month (of the movement's date): percepciones, refunds and net; IVA RG 4240 and IIBB for reference
+  // the base a tax line was computed on, printed in parentheses: "DB.RG 5617 30% ( 33196,24 )", "DEV.IMP. RG 5617 30%( 33196,24)"
+  function taxBase(desc) {
+    const m = /\(\s*([\d.,]+)\s*\)/.exec(String(desc || ''));
+    return m ? parseAmount(m[1]) : null;
+  }
+  // Totals by month for the Ganancias percepciones, net of the bank's refunds, plus IVA RG 4240 and IIBB for reference.
+  // A refund ("DEV.IMP. RG 5617") gives back the percepción of an earlier statement (the person paid those purchases in dollars),
+  // so it is counted in the month of the percepción it reverses, not in the month it shows up: that is how ARCA lists them.
+  // It is matched by the base in parentheses (or the same amount), else applied to the latest earlier percepción read.
+  // A refund whose percepción is in a statement that was not read goes apart ("anteriores") and does not lower any month.
   function percepciones(rows) {
     const months = new Map(), lines = [];
+    const month = ym => { if (!months.has(ym)) months.set(ym, { ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 }); return months.get(ym); };
+    const charges = [], refunds = [];
     for (const r of rows) {
       const kind = taxKind(r.desc); if (!kind) continue;
       let v = pesosCharged(r); if (v == null) continue;
       const refund = DEV_RE.test(r.desc) || v < 0;
       v = refund ? -Math.abs(v) : Math.abs(v);
       const ym = r.date ? r.date.slice(0, 7) : 'sin fecha';
-      if (!months.has(ym)) months.set(ym, { ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 });
-      const m = months.get(ym);
-      if (kind === 'ganancias') { if (refund) m.devoluciones = r2(m.devoluciones + v); else m.percepciones = r2(m.percepciones + v); m.neto = r2(m.percepciones + m.devoluciones); }
-      else m[kind] = r2(m[kind] + v);
-      lines.push({ date: r.date, desc: r.desc, kind, refund, pesos: v, page: r.page });
+      const line = { date: r.date, desc: r.desc, kind, refund, pesos: v, page: r.page, ym, file: r.file };
+      lines.push(line);
+      if (kind !== 'ganancias') { const m = month(ym); m[kind] = r2(m[kind] + v); continue; }
+      line.base = taxBase(r.desc);
+      if (refund) refunds.push(line); else { month(ym).percepciones = r2(month(ym).percepciones + v); line.left = v; charges.push(line); }
     }
+    const before = (c, d) => !d || !c.date || c.date <= d;
+    const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 0.011;
+    const apply = (d, c, amount) => { c.left = r2(c.left - amount); d.forYm = c.ym; d.forDate = c.date; const m = month(c.ym); m.devoluciones = r2(m.devoluciones - amount); };
+    const open = refunds.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : 1);
+    // 1) the same base, or the same amount: the whole percepción was given back
+    for (const d of open.slice()) {
+      const amt = -d.pesos;
+      const c = charges.find(c => c.left > 0.011 && before(c, d.date) && near(c.left, c.pesos) && (d.base != null && c.base != null ? near(c.base, d.base) : near(c.pesos, amt)));
+      if (c) { apply(d, c, amt); open.splice(open.indexOf(d), 1); }
+    }
+    // 2) otherwise the latest earlier percepción that still has that much left (a partial refund)
+    for (const d of open) {
+      const amt = -d.pesos;
+      const c = charges.filter(c => before(c, d.date) && c.left >= amt - 0.011).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1)[0];
+      if (c) apply(d, c, amt); else d.earlier = true;
+    }
+    for (const m of months.values()) m.neto = r2(m.percepciones + m.devoluciones);
     const list = [...months.values()].sort((a, b) => a.ym < b.ym ? -1 : 1);
     const sum = k => r2(list.reduce((a, m) => a + m[k], 0));
-    return { months: list, lines, total: { percepciones: sum('percepciones'), devoluciones: sum('devoluciones'), neto: sum('neto'), iva4240: sum('iva4240'), iibb: sum('iibb') } };
+    // percepciones of the last month read that the bank has not given back yet, when it did give back earlier ones:
+    // whoever pays in dollars usually gets them back in the next statement
+    const lastYm = charges.reduce((a, c) => (c.ym > a ? c.ym : a), '');
+    const refunded = charges.some(c => c.left < c.pesos - 0.011);
+    const pendiente = refunded ? r2(charges.filter(c => c.ym === lastYm).reduce((a, c) => a + c.left, 0)) : 0;
+    return { months: list, lines, total: { percepciones: sum('percepciones'), devoluciones: sum('devoluciones'), neto: sum('neto'), iva4240: sum('iva4240'), iibb: sum('iibb'),
+      anteriores: r2(refunds.filter(d => d.earlier).reduce((a, d) => a + d.pesos, 0)), pendiente, pendienteYm: pendiente > 0.011 ? lastYm : null } };
   }
 
   const api = { parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer, percepciones, taxKind };

@@ -18,7 +18,31 @@ const rows = [
   { date: '2026-10-22', desc: 'NETFLIX.COM', ars: 9000 },
 ];
 const p = P.percepciones(rows);
-const want = { percepciones: 15000, devoluciones: -3360, neto: 11640, iva4240: 4200, iibb: 0 };
-for (const k in want) if (Math.abs(p.total[k] - want[k]) > 0.001) { fails++; console.log('FAIL total', k, p.total[k], '!=', want[k]); }
-if (p.months.length !== 2 || p.months[0].ym !== '2026-09' || Math.abs(p.months[1].neto - 3600) > 0.001) { fails++; console.log('FAIL months', JSON.stringify(p.months)); }
+// the September refund gives back a percepción of a statement that was not read: it lowers no month;
+// the October one has no base, so it lowers the latest earlier percepción (October)
+const want = { percepciones: 15000, devoluciones: -900, neto: 14100, iva4240: 4200, iibb: 0, anteriores: -2460 };
+const check = (got, want, label) => { for (const k in want) if (Math.abs(got[k] - want[k]) > 0.001) { fails++; console.log('FAIL', label, k, got[k], '!=', want[k]); } };
+check(p.total, want, 'total');
+if (p.months.length !== 2 || p.months[0].ym !== '2026-09' || Math.abs(p.months[0].neto - 10500) > 0.001 || Math.abs(p.months[1].neto - 3600) > 0.001) { fails++; console.log('FAIL months', JSON.stringify(p.months)); }
+
+// Paying the dollar purchases in dollars: each statement charges the 30% and the next one gives it back (made-up amounts).
+// Read together, every month nets to zero but the last, whose refund has not come yet; a refund of an earlier statement stays apart.
+const usd = [
+  { date: '2026-07-13', desc: 'DEV.IMP. RG 5617 30%( 10000,00)', ars: -3000 },    // gives back June, not read
+  { date: '2026-07-30', desc: 'DB.RG 5617 30% ( 20000,00 )', ars: 6000 },
+  { date: '2026-08-07', desc: 'DEV.IMP. RG 5617 30%( 20000,00)', ars: -6000 },
+  { date: '2026-08-27', desc: 'DB.RG 5617 30% ( 8000,00 )', ars: 2400 },
+  { date: '2026-09-04', desc: 'DEV.IMP. RG 5617 30%( 8000,00)', ars: -2400 },
+  { date: '2026-10-01', desc: 'DB.RG 5617 30% ( 7000,00 )', ars: 2100 },
+  { date: '2026-10-09', desc: 'DEV.IMP. RG 5617 30%( 7000,00)', ars: -2100 },
+  { date: '2026-10-29', desc: 'DB.RG 5617 30% ( 25000,00 )', ars: 7500 },
+  { date: '2026-11-11', desc: 'DEV.IMP. RG 5617 30%( 25000,00)', ars: -7500 },
+  { date: '2026-11-26', desc: 'DB.RG 5617 30% ( 9000,00 )', ars: 2700 },
+];
+const u = P.percepciones(usd);
+check(u.total, { percepciones: 20700, devoluciones: -18000, neto: 2700, anteriores: -3000, pendiente: 2700 }, 'paid in dollars');
+if (u.total.pendienteYm !== '2026-11' || u.months.some(m => m.ym !== '2026-11' && Math.abs(m.neto) > 0.001)) { fails++; console.log('FAIL paid in dollars months', JSON.stringify(u.months)); }
+// one statement alone: its percepción counts, the refund of the statement before it stays apart
+const one = P.percepciones(usd.slice(2, 4));
+check(one.total, { percepciones: 2400, devoluciones: 0, neto: 2400, anteriores: -6000, pendiente: 0 }, 'one statement');
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
