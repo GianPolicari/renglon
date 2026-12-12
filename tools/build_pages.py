@@ -362,6 +362,10 @@ def perc_page():
     <p id="percNow" hidden></p>
     <div id="percYear" hidden>
       <div class="perctotal"><span>Neto para pedir la devolución</span><b id="percTotal"></b><span class="tag" id="percCount"></span></div>
+      <div class="share" id="percShare" hidden>
+        <div class="row"><a class="btn primary" id="shareWa" href="https://wa.me/" target="_blank" rel="noopener">Compartir por WhatsApp</a><button class="linkbtn" id="shareImg">Compartir como imagen</button></div>
+        <p class="notice">¿Conocés a alguien que paga en dólares con la tarjeta? Se comparte solo el total y el link a {NAME}: tus resúmenes no salen de tu navegador.</p>
+      </div>
       <details class="more">
         <summary><span>Ver mes por mes</span></summary>
         <div class="in">
@@ -402,7 +406,7 @@ def perc_page():
   </section>"""
     page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
          'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
-         body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'], tool='perc',
+         body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/share.js', '/app.js'], tool='perc',
          ld=[PERC_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
 
 PERC_LD = {
