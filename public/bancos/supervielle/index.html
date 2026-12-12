@@ -17,21 +17,22 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#102a43">
+<meta name="theme-color" content="#f7f6f2">
 <meta name="msvalidate.01" content="25D806B706928D1296FFFD9DD5906BC7">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preload" href="/assets/fonts/plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/source-serif-4-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/fraunces-latin-opsz-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://renglon.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Bancos y tarjetas", "item": "https://renglon.com.ar/bancos/"}, {"@type": "ListItem", "position": 3, "name": "Supervielle", "item": "https://renglon.com.ar/bancos/supervielle/"}]}</script>
 </head>
 <body data-software="other" data-page="/bancos/supervielle">
 <header class="mast"><div class="in">
-  <a class="logo" href="/"><b>Renglón</b><small>Resúmenes bancarios y de tarjeta, sin subir tu archivo</small></a>
-  <nav class="nav" aria-label="Secciones"><a href="/">Convertir</a><a href="/percepciones/">Percepciones</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a><a href="/siradig/">SiRADIG <span class="soon">pronto</span></a></nav>
+  <a class="logo" href="/"><span class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h9M5 17h11"/></svg></span><b>Renglón</b></a>
+  <nav class="nav" aria-label="Secciones"><a href="/percepciones/devolucion/">Guías</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a></nav>
 </div></header>
+<nav class="tools" aria-label="Herramientas"><div class="in"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones</a><span>Monotributo <small>pronto</small></span><a href="/siradig/">SiRADIG <small>pronto</small></a></div></nav>
 <div class="wrap">
   <main>
   <div class="hero">
@@ -39,18 +40,18 @@
       <h1>Resumen de Supervielle a Excel</h1>
       <p class="lede">Pasá el resumen PDF de tu Supervielle a Excel, con un movimiento por fila y los saldos controlados. Gratis, y el archivo se lee en tu navegador: nunca se sube a ningún servidor.</p>
       <ul class="facts">
-        <li><b>Privado.</b> El PDF no sale de tu computadora ni de tu celular.</li>
-        <li><b>Controlado.</b> Los saldos tienen que cerrar; si no, te marcamos dónde.</li>
-        <li><b>Gratis.</b> Sin registrarte y sin límite de resúmenes.</li>
+        <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><b>Privado.</b> El PDF no sale de tu computadora ni de tu celular.</span></li>
+        <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span><b>Controlado.</b> Los saldos tienen que cerrar; si no, te marcamos dónde.</span></li>
+        <li><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 0 1 0-5c3 0 4 5 4 5zM12 7h4a2.5 2.5 0 0 0 0-5c-3 0-4 5-4 5z"/></svg><span><b>Gratis.</b> Sin registrarte y sin límite de resúmenes.</span></li>
       </ul>
     </div>
     <div class="panel">
-      <h2>Convertir un resumen</h2>
-      <p>Cuentas en pesos o en dólares y tarjetas de crédito. Gratis y sin registrarte.</p>
+      <h2 class="sr">Convertir un resumen</h2>
       <label class="drop" id="drop" tabindex="0">
         <input type="file" id="file" accept="application/pdf">
+        <span class="up"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span>
         <strong>Arrastrá el PDF acá</strong>
-        <small>El original del home banking, no una foto ni un escaneo. Hasta 25 MB.</small>
+        <small>Cuentas en pesos o en dólares y tarjetas de crédito. El original del home banking, no una foto ni un escaneo. Hasta 25 MB.</small>
         <span class="btn primary">Elegir archivo</span>
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>

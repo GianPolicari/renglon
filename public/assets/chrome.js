@@ -1,8 +1,8 @@
-// Shared page behaviour: current page in the nav and phone-friendly tables.
+// Shared page behaviour: current page in the nav and the tool tabs, and phone-friendly tables.
 (function () {
   'use strict';
   const here = location.pathname.replace(/\/?$/, '/');
-  document.querySelectorAll('.nav a').forEach(a => {
+  document.querySelectorAll('.nav a, .tools a').forEach(a => {
     const h = a.getAttribute('href');
     if (h === here) a.setAttribute('aria-current', 'page');
     else if (h !== '/' && here.startsWith(h)) a.setAttribute('aria-current', 'true');   // a bank page is inside "Bancos"
