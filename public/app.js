@@ -263,20 +263,20 @@
   const monthName = ym => /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}` : ym;
   const money = v => (v < 0 ? '− ' : '') + '$\u00a0' + fmt(Math.abs(v || 0));
   const num = v => (v < 0 ? '−\u00a0' : '') + fmt(Math.abs(v || 0));   // table cells: the heading says pesos
-  function yearMonths() {
-    const by = new Map();
-    for (const { p } of yearPerc.values()) for (const m of p.months) {
-      const t = by.get(m.ym) || { ym: m.ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 };
-      for (const k of ['percepciones', 'devoluciones', 'neto', 'iva4240', 'iibb']) t[k] = r2(t[k] + m[k]);
-      by.set(m.ym, t);
-    }
-    return [...by.values()].sort((a, b) => a.ym < b.ym ? -1 : 1);
+  // every statement read is summed together, so a refund in one statement lowers the month of the percepción it gives back
+  const yearCalc = () => P.percepciones([].concat(...[...yearPerc.values()].map(x => x.rows)));
+  // the lines under the table: refunds of statements not read, and the last month's percepciones the bank may still give back
+  function yearNotes(t) {
+    const out = [];
+    if (t.anteriores) out.push(`El banco también devolvió ${money(-t.anteriores)} de percepciones de un resumen que no sumaste: no se restan de ningún mes. Si sumás ese resumen, se descuentan del mes que corresponde.`);
+    if (t.pendiente) out.push(`El banco todavía no devolvió los ${money(t.pendiente)} de ${monthName(t.pendienteYm)}. Si pagás esos consumos en dólares, suele devolverlos en el resumen siguiente: esperá a tenerlo antes de pedir ese mes.`);
+    return out;
   }
   function showPerc() {
     const p = result && result.rows.length ? P.percepciones(result.rows) : null;
     if (!PERC) {   // converter pages: one line that leads to the percepciones tool when this statement has them
       const h = $('#percHint'), t = p && p.total;
-      h.hidden = !(t && (t.percepciones || t.devoluciones));
+      h.hidden = !(t && t.percepciones);
       if (!h.hidden) {
         const a = document.createElement('a'); a.href = '/percepciones/'; a.textContent = 'Sumá las de todo el año';
         h.replaceChildren(`Este resumen tiene ${money(t.neto)} de percepciones del dólar tarjeta (neto de devoluciones). `, a, ' para pedir la devolución.');
@@ -289,7 +289,8 @@
       if (!isSample) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
-      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample });
+      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample,
+        rows: result.rows.filter(r => P.taxKind(r.desc)).map(r => Object.assign({}, r, { file: baseName })) });
     }
     const now = $('#percNow');
     now.hidden = !has;
@@ -300,9 +301,10 @@
       const main = t.percepciones || t.devoluciones
         ? `En este resumen: ${money(t.percepciones)} de percepciones a cuenta de Ganancias` + (t.devoluciones ? ` y ${money(-t.devoluciones)} devueltos por el banco, neto ${money(t.neto)}` : '') + '.'
         : 'En este resumen no hay percepciones a cuenta de Ganancias.';
-      now.textContent = main + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample && !PERC ? ' (Es el ejemplo: no se suma al año.)' : '');
+      const back = t.anteriores ? ` El banco devolvió además ${money(-t.anteriores)} de percepciones del resumen anterior: se restan del mes de ese resumen cuando lo sumás.` : '';
+      now.textContent = main + back + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample && !PERC ? ' (Es el ejemplo: no se suma al año.)' : '');
     }
-    const months = yearMonths().filter(m => m.percepciones || m.devoluciones), tb = $('#percRows'); tb.replaceChildren();
+    const yc = yearCalc(), months = yc.months.filter(m => m.percepciones || m.devoluciones), tb = $('#percRows'); tb.replaceChildren();
     for (const m of months) {
       const tr = document.createElement('tr');
       for (const [v, cls] of [[monthName(m.ym), ''], [num(m.percepciones), 'n'], [m.devoluciones ? num(m.devoluciones) : '–', 'n'], [num(m.neto), 'n']]) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td); }
@@ -318,16 +320,18 @@
     const fl = $('#percFiles'); fl.replaceChildren();
     for (const { name, bank, p: q, sample } of yearPerc.values()) {
       const li = document.createElement('li');
-      li.textContent = `${name}${bank && !sample ? ' (' + bank + ')' : ''}${sample ? ' (ejemplo inventado)' : ''}: ` + (q.total.percepciones || q.total.devoluciones ? `neto ${money(q.total.neto)}` : 'sin percepciones a cuenta de Ganancias');
+      li.textContent = `${name}${bank && !sample ? ' (' + bank + ')' : ''}${sample ? ' (ejemplo inventado)' : ''}: ` + (q.total.percepciones ? `${money(q.total.percepciones)} de percepciones` : 'sin percepciones a cuenta de Ganancias')
+        + (q.total.anteriores ? ` y ${money(-q.total.anteriores)} devueltos por el banco` : '');
       fl.appendChild(li);
     }
+    for (const x of yearNotes(yc.total)) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
     for (const x of percSkipped) { const li = document.createElement('li'); li.className = 'skip'; li.textContent = x; fl.appendChild(li); }
     $('#percCard').hidden = !has && !yearPerc.size && !percSkipped.length;
   }
   const percSkipped = [];   // percepciones page: "file: why it was not summed"
   $('#percReset').addEventListener('click', () => { yearPerc.clear(); percSkipped.length = 0; $('#percNow').hidden = true; showPerc(); });
   $('#percX').addEventListener('click', () => {
-    const months = yearMonths(); if (!months.length) return;
+    const yc = yearCalc(), months = yc.months; if (!months.length) return;
     const M = v => ({ money: v });
     const R = [[{ v: 'Percepciones del dólar tarjeta', s: 'title' }], [{ v: `${yearPerc.size === 1 ? '1 resumen sumado' : yearPerc.size + ' resúmenes sumados'} con renglon.com.ar, el ${dmy(new Date().toISOString().slice(0, 10))}`, s: 'sub' }], [],
       ['Mes', 'Percepciones (RG 5617)', 'Devoluciones del banco', 'Neto', 'IVA RG 4240', 'IIBB'].map(v => ({ v, s: 'head' }))];
@@ -336,14 +340,16 @@
     R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map(c => ({ f: `SUM(${col(c)})`, s: 'totalMoney' }))], []);
     R.push([{ v: 'Resúmenes sumados', s: 'section' }]);
     for (const { name, bank } of yearPerc.values()) R.push([{ v: name + (bank ? ' (' + bank + ')' : ''), s: 'plain' }]);
+    for (const x of yearNotes(yc.total)) R.push([], [{ v: x, s: 'note' }]);
     R.push([], [{ v: 'Compará el neto de cada mes con "Mis Retenciones" en ARCA antes de pedir la devolución. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. El IVA RG 4240 y las percepciones de Ingresos Brutos no entran en esta devolución.', s: 'note' }],
       [{ v: 'Renglón convierte datos y no es asesoramiento contable ni impositivo. Los PDF se leyeron en tu navegador y no se subieron a ningún servidor.', s: 'note' }]);
     const last = R.length;
-    const lines = [['Fecha', 'Resumen', 'Descripción', 'Tipo', 'Pesos'].map(v => ({ v, s: 'head' }))];
-    for (const { name, p } of yearPerc.values()) for (const l of p.lines) lines.push([l.date ? { date: l.date } : '', name, l.desc, l.kind === 'ganancias' ? (l.refund ? 'Devolución' : 'Percepción') : l.kind === 'iva4240' ? 'IVA RG 4240' : 'IIBB', M(l.pesos)]);
+    const lines = [['Fecha', 'Resumen', 'Descripción', 'Tipo', 'Pesos', 'Se resta de'].map(v => ({ v, s: 'head' }))];
+    for (const l of yc.lines) lines.push([l.date ? { date: l.date } : '', l.file || '', l.desc, l.kind === 'ganancias' ? (l.refund ? 'Devolución' : 'Percepción') : l.kind === 'iva4240' ? 'IVA RG 4240' : 'IIBB', M(l.pesos),
+      l.refund ? (l.forYm ? monthName(l.forYm) : 'un resumen que no sumaste') : '']);
     const out = window.RenglonXlsx.buildBook([
       { name: 'Por mes', rows: R, widths: [24, 22, 22, 18, 16, 14], grid: false, heights: { 1: 30, [last - 1]: 30, [last]: 30 }, merges: ['A1:F1', 'A2:F2', `A${last - 1}:F${last - 1}`, `A${last}:F${last}`] },
-      { name: 'Líneas', rows: lines, widths: [12, 28, 44, 14, 16], freeze: 1, headRow: 1, rightCols: [4], filter: `A1:E${lines.length}` },
+      { name: 'Líneas', rows: lines, widths: [12, 28, 44, 14, 16, 24], freeze: 1, headRow: 1, rightCols: [4], filter: `A1:F${lines.length}` },
     ]);
     T('download', { fid, format: 'xlsx', broker: 'percepciones', software: 'tarjeta' });
     download('percepciones-dolar-tarjeta.xlsx', new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -393,6 +399,7 @@
         [{ v: 'Percepciones a cuenta de Ganancias (RG 5617)', s: 'label' }, { v: M(pc.total.percepciones), s: 'moneyBold' }],
         [{ v: 'Devueltas por el banco', s: 'label' }, { v: M(pc.total.devoluciones), s: 'moneyBold' }],
         [{ v: '= Neto para la devolución de ARCA', s: 'totalLabel' }, { v: M(pc.total.neto), s: 'totalMoney' }]);
+      if (pc.total.anteriores) R.push([{ v: 'Devueltas de un resumen anterior (se restan de su mes)', s: 'label' }, { v: M(pc.total.anteriores), s: 'moneyBold' }]);
       if (pc.total.iva4240) R.push([{ v: 'IVA RG 4240 (no entra en la devolución)', s: 'label' }, { v: M(pc.total.iva4240), s: 'moneyBold' }]);
       if (pc.total.iibb) R.push([{ v: 'Ingresos Brutos (no entra en la devolución)', s: 'label' }, { v: M(pc.total.iibb), s: 'moneyBold' }]);
     }
