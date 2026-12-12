@@ -290,7 +290,7 @@
 
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
-    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null;
+    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
     const allText = [];
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
@@ -315,7 +315,16 @@
       for (let li = 0; li < lines.length; li++) {
         const ln = lines[li];
         const h = readHeader(ln, lines[li - 1]);
-        if (h) { cols = h; last = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
+        if (h) { cols = h; last = null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
+        // the statement's closing date ("Cierre actual 28-Sep-26", not "Próximo cierre" nor "Cierre anterior"):
+        // card taxes are charged on it, and ARCA lists the percepciones with that date
+        for (let k = 0; k < ln.tokens.length && !cierreIso; k++) {
+          if (!/^cierre/i.test(ln.tokens[k].s) || (k && /^pr[oó]x/i.test(ln.tokens[k - 1].s))) continue;
+          for (let j = k + 1; j < Math.min(ln.tokens.length, k + 5); j++) {
+            if (/^(anterior|pr[oó]x|siguiente)/i.test(ln.tokens[j].s)) break;
+            const dd = readDate(ln.tokens.slice(j)); if (dd && dd.iso) { cierreIso = dd.iso; break; }
+          }
+        }
         // full dates anywhere on the statement: the first one, and the latest (a period like "01-09-2026 AL 30-11-2026" ends at the latter)
         for (let k = 0; k < ln.tokens.length; k++) {
           const dd = readDate(ln.tokens.slice(k)); if (!dd || !dd.iso) continue;
@@ -406,12 +415,17 @@
           row.desc = text.join(' ');
           if (row.cuota) row.desc = row.desc.replace(/\s+(?:cta|cuota|cuotas)\.?$/i, '');
           const hasMoney = ['debit', 'credit', 'amount', 'ars', 'usd'].some(k => row[k] != null);
-          if (!hasMoney && row.balance == null) { last = null; continue; }   // a date line with no amount: not a movement
+          // a date line with no amount: not a movement by itself, but its amount may come on the next line
+          // ("28/10 PERCEPCION A CUENTA DEL IMPUESTO" / "A LAS GANANCIAS RG 5617 30%   4.500,00")
+          if (!hasMoney && row.balance == null) { last = null; held = row.desc ? { row, page: pi, y: ln.y } : null; continue; }
+          held = null;
           row.acct = sections.length - 1; sec.rows++;
           rows.push(row); last = row; if (row.date) lastDated = row.date;
           continue;
         }
         // a line without a date: description continued on the next line, or a movement with no date of its own
+        const near14 = held && held.page === pi && Math.abs(held.y - ln.y) <= 14 && !kind ? held : null;
+        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; continue; }
         if (!amounts.some(t => moneyColumn(cols, t)) && last && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
           last.desc = (last.desc + ' ' + ln.text).trim();
           continue;
@@ -421,11 +435,16 @@
         let nd = null;
         for (const j of [li + 1, li - 1]) { const o = lines[j]; if (o && Math.abs(o.y - ln.y) <= 10 && dateOnly(o)) { nd = dateOnly(o); break; } }
         if (!nd && groupDate && (!last || groupDate !== last.groupDate)) nd = groupDate;
-        if (amounts.some(t => moneyColumn(cols, t)) && (last || nd) && toks.some(t => !isAmount(t.s)) && !kind) {
+        // a tax line with no date right after "Total consumos" or at the top of a page (nothing above it to take the date from)
+        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(ln.text);
+        if (amounts.some(t => moneyColumn(cols, t)) && (last || nd || near14 || taxAlone) && toks.some(t => !isAmount(t.s)) && !kind) {
           // taxes and charges printed under the last movement without a date (common on card statements)
-          const row = nd
-            ? { date: nd.iso || null, partial: nd.partial || null, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags: [] }
-            : { date: last.date, partial: last.partial, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags: ['sin fecha en el resumen: se usó la del movimiento anterior'] };
+          const blank = (date, partial, flags) => ({ date, partial, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags });
+          const row = near14 ? Object.assign(blank(near14.row.date, near14.row.partial, []), { ref: near14.row.ref, cuota: near14.row.cuota })
+            : nd ? blank(nd.iso || null, nd.partial || null, [])
+            : last ? blank(last.date, last.partial, ['sin fecha en el resumen: se usó la del movimiento anterior'])
+            : blank(lastDated, null, ['sin fecha en el resumen: se usó la del movimiento anterior']);
+          if (!near14 && !nd && taxKind(ln.text)) row.undatedTax = true;   // dated with the closing date below, when the statement prints one
           if (nd && nd.iso && (!latestIso || nd.iso > latestIso)) latestIso = nd.iso;
           const text = [];
           for (const t of toks) {
@@ -436,7 +455,8 @@
             if (takeLocal(cols, row, t)) continue;
             text.push(t.s);
           }
-          row.desc = text.join(' ');
+          row.desc = (near14 ? near14.row.desc + ' ' : '') + text.join(' ');
+          held = null;
           row.acct = sections.length - 1; sec.rows++;
           rows.push(row); last = row;
         }
@@ -461,6 +481,13 @@
       r.date = validDate(r.partial.d, r.partial.m, y);
     }
     for (const r of rows) delete r.partial;
+    // card taxes printed without a date are charged on the closing date: that is the month ARCA lists them in
+    for (const r of rows) {
+      if (r.undatedTax && cierreIso && r.date !== cierreIso && Math.abs(Date.parse(cierreIso) - Date.parse(r.date || cierreIso)) < 62 * 864e5) {
+        r.date = cierreIso; r.flags = r.flags.filter(f => !/^sin fecha/.test(f)).concat('sin fecha en el resumen: se usó la del cierre');
+      }
+      delete r.undatedTax;
+    }
 
     let kind = rows.some(r => r.ars != null || r.usd != null) ? 'tarjeta' : 'cuenta';
     const text6 = allText.join('\n').slice(0, 20000);
@@ -577,13 +604,20 @@
   // The 30% charged on purchases in foreign currency, on account of Ganancias / Bienes Personales, can be claimed back from ARCA.
   // Banks label it "DB.RG 5617 30%" (Visa, Amex), "PERCEP. AFIP RG 4815 30%" (Mastercard), older "DB.RG 5463" / "RG 5272",
   // and refund it as "DEV.IMP. RG 5617". IVA RG 4240 (digital services) and IIBB percepciones are shown apart: they are not part of that refund.
-  const PERC_RE = /\bR\.?\s*G\.?\s*(?:5617|4815|5463|5272|5232)\b|percep(?:ci[oó]n|\.)?\s*(?:a\s+cuenta\s+(?:de\s+)?)?ganancias|perc\.?\s+a\s+cuenta\s+(?:de\s+)?ganancias|impuesto\s+a\s+las\s+ganancias/i;
-  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n/i;
+  // Other wordings seen or likely on other banks: "R.G. N° 5617", "Res. Gral. 5617", "PERC.GANANCIAS", "PERCEP. A CTA GCIAS.",
+  // "PERCEPCION A CUENTA DEL IMPUESTO A LAS GANANCIAS", "PERC. BS. PERSONALES", "PERCEPCION AFIP 30%" (the only 30% percepción).
+  const PERC_RE = /\bR\.?\s*G\.?\s*(?:N[°ºo]?\.?\s*)?(?:5617|4815|5463|5272|5232)\b|\bres(?:\.|oluci[oó]n)?\s*(?:gral\.?|general)\s*(?:N[°ºo]?\.?\s*)?(?:afip\s+|arca\s+)?(?:5617|4815|5463|5272|5232)\b|\bperc(?:ep(?:ci[oó]n)?)?\.?\s*(?:a\s+(?:cuenta|cta\.?)\s+(?:de(?:l)?\s+)?)?(?:imp(?:uesto)?\.?\s+(?:a\s+las\s+)?)?(?:ganancias|gcias\b|(?:bs\.?|bienes)\s*pers)|impuesto\s+a\s+las\s+ganancias|\bimp\.?\s+ganancias/i;
+  const PERC30_RE = /\bperc(?:ep(?:ci[oó]n)?)?\b.*\b30\s?%|\b30\s?%.*\bperc(?:ep(?:ci[oó]n)?)?\b/i;
+  const NOT30_RE = /\biva\b|\biibb\b|ingresos\s+brutos|sellos|\bpa[ií]s\b/i;
+  const RET_RE = /\bret(?:\.|enci[oó]n|encion)/i;
+  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n|\banul\.|\bbonif|\bajuste\s+a\s+favor|\bcr[eé]d(?:ito)?\.?\s+(?:por\s+)?(?:dev|perc|imp|r\.?\s*g)|\bcr\.\s*r\.?\s*g\b/i;
   const IVA_DIGITAL_RE = /\bR\.?\s*G\.?\s*4240\b/i;
   const IIBB_RE = /\bIIBB\b|ingresos\s+brutos/i;
   function taxKind(desc) {
     const d = String(desc || '');
-    if (PERC_RE.test(d)) return 'ganancias';
+    // a "retención de Ganancias" (on interest, on a salary) is not the dollar percepción, unless it names its RG
+    if (PERC_RE.test(d) && !(RET_RE.test(d) && !/\b(?:5617|4815|5463|5272|5232)\b/.test(d))) return 'ganancias';
+    if (PERC30_RE.test(d) && !NOT30_RE.test(d)) return 'ganancias';
     if (IVA_DIGITAL_RE.test(d)) return 'iva4240';
     if (IIBB_RE.test(d) && /percep/i.test(d)) return 'iibb';
     return null;
@@ -598,7 +632,7 @@
   }
   // the base a tax line was computed on, printed in parentheses: "DB.RG 5617 30% ( 33196,24 )", "DEV.IMP. RG 5617 30%( 33196,24)"
   function taxBase(desc) {
-    const m = /\(\s*([\d.,]+)\s*\)/.exec(String(desc || ''));
+    const m = /\(\s*(?:\$|U\$S|US\$|USD)?\s*([\d.,]+)\s*\)/i.exec(String(desc || ''));
     return m ? parseAmount(m[1]) : null;
   }
   // Totals by month for the Ganancias percepciones, net of the bank's refunds, plus IVA RG 4240 and IIBB for reference.
