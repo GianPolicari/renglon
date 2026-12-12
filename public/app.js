@@ -312,6 +312,8 @@
     $('#percTotal').textContent = money(tot);
     $('#percCount').textContent = yearPerc.size === 1 ? '1 resumen sumado' : `${yearPerc.size} resúmenes sumados`;
     $('#percYear').hidden = !yearPerc.size;
+    // share.js shows the "share your result" buttons from this: the net total, its years, and whether any real statement is in it
+    document.dispatchEvent(new CustomEvent('renglon:perc', { detail: { neto: tot, years: [...new Set(months.map(m => m.ym.slice(0, 4)))], real: [...yearPerc.values()].some(v => !v.sample) } }));
     // the statements summed, each with its own net, and the files that could not be read
     const fl = $('#percFiles'); fl.replaceChildren();
     for (const { name, bank, p: q, sample } of yearPerc.values()) {
