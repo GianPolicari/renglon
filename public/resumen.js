@@ -142,6 +142,8 @@
       const t = merged[i], n = merged[i + 1];
       if (/^CR\.?$/i.test(n.s) && isAmount(t.s) && !/[-−)]$/.test(t.s) && n.x - t.r < 10) { merged.splice(i, 2, Object.assign({}, t, { s: t.s + '-', r: n.r })); }
     }
+    // "1.234,56CR" written as one word
+    for (let i = 0; i < merged.length; i++) { const m = /^(.*\d)CR\.?$/i.exec(merged[i].s); if (m && isAmount(m[1]) && !/[-−)]$/.test(m[1])) merged[i] = Object.assign({}, merged[i], { s: m[1] + '-' }); }
     return merged;
   }
 
@@ -426,8 +428,9 @@
         if (!cols) {
           const sk = summaryKind(ln.text), am = ln.tokens.filter(t => isAmount(t.s));
           if ((sk === 'opening' || sk === 'closing') && am.length === 1) {
-            // "Saldo anterior U$S 12,50" goes with the dollars of a card; a bank account takes it either way
-            const cur = (am[0].cur || am[0].curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
+            // "Saldo anterior U$S 12,50" or "Saldo anterior en dólares 12,50" goes with the dollars of a card; a bank account takes it either way
+            const named = /d[oó]lares|u\$s|us\$|\busd\b/i.test(ln.text) && !/\bpesos\b|\$\s/i.test(ln.text.replace(/u\$s|us\$/ig, ''));
+            const cur = (am[0].cur || am[0].curHint || (named ? 'USD' : null)) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
             let k = sk;
             const at = sk === 'closing' ? balanceAt(ln.tokens) : null, p = at && balAt[cur];
             if (at && !p) balAt[cur] = { at, v };

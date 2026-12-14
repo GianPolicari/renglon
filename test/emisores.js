@@ -235,4 +235,14 @@ for (const [pre, upre] of [['$', 'US$'], ['$ ', 'u$s '], ['$ ', 'U$D '], ['ARS '
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `currency written "${pre.trim()}" and "${upre.trim()}" in one column`);
 }
+// balances above the table on their own lines, the dollars first ("Saldo anterior en dólares 10,00"), and a credit "1.000,00CR"
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Saldo anterior en dólares'], ['R:300', '10,00']], [[40, 'Saldo anterior en pesos'], ['R:300', '1.000,00']], [[40, 'Saldo actual en dólares'], ['R:300', '15,00']], [[40, 'Saldo actual en pesos'], ['R:300', '500,00']],
+    [[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00CR']], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']]])]);
+  const c = res.check, ok = c.state === 'ok' && res.rows.length === 3 && c.usd && c.usd.opening === 10 && c.usd.closing === 15 && c.ars.opening === 1000 && res.rows[0].ars === -1000;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'balances in dollars and pesos on their own lines above the table, and a credit written 1.000,00CR');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
