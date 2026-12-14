@@ -410,7 +410,16 @@
       // a movement, nor the rest of the last movement of the page before
       const firstHead = lines.findIndex((l, i) => readHeader(l, lines[i - 1]));
       const carried = last;
-      if (firstHead > 0) { last = null; held = null; }
+      // ...unless the table of the page before goes on above them (a movement, a date, a balance line): then the headings start
+      // another table further down (another account, "Cuotas a vencer"), and the lines above them are read as usual
+      const goesOn = l => {
+        if (LIMIT_RE.test(l.text) || CARRY_RE.test(l.text.replace(LEADING_DATE, ''))) return false;
+        if (summaryKind(l.text) || l.tokens.some(t => isAmount(t.s) && moneyColumn(cols, t))) return true;
+        const dc = cols.find(c => c.role === 'date'), t0 = l.tokens[0];
+        return !!(readDate(l.tokens) && (!dc || (t0.x <= dc.r + 15 && t0.r >= dc.x - 15)));
+      };
+      const top = firstHead > 0 && !(cols && lines.slice(0, firstHead).some(goesOn)) ? firstHead : 0;
+      if (top > 0) { last = null; held = null; }
       if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
       let descLeft = null, descRight = null;
@@ -577,7 +586,7 @@
           continue;
         }
         if (!amounts.length && ln.text.length < 120) lastPlain = ln.text;
-        if (li < firstHead || LIMIT_RE.test(ln.text)) continue;
+        if (li < top || LIMIT_RE.test(ln.text)) continue;
         // the date printed on its own line, centred on a two-line movement (Santander and others)
         let nd = null;
         for (const j of [li + 1, li - 1]) { const o = lines[j]; if (o && Math.abs(o.y - ln.y) <= 10 && dateOnly(o)) { nd = dateOnly(o); break; } }

@@ -1,0 +1,51 @@
+// Regressions found when reviewing the parser against the previous release: made-up statements that the release read right
+// and a later change broke. Every name and amount is invented.
+const P = require('../public/resumen.js');
+let fails = 0;
+const fmt = v => (v < 0 ? '-' : '') + Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, '#').replace('.', ',').replace(/#/g, '.');
+// pages from lines of [x, text] ([x] a left edge, ['R:x'] a right edge); 'BREAK' starts a new page, { gap } leaves space
+function pages(spec) {
+  const out = [[]]; let y = 800;
+  for (const ln of spec) {
+    if (ln === 'BREAK') { out.push([]); y = 800; continue; }
+    if (ln.gap) { y -= ln.gap; continue; }
+    for (const [x, s] of ln) { if (!s) continue; const w = s.length * 4.4; out[out.length - 1].push({ str: s, x: typeof x === 'string' ? +x.slice(2) - w : x, y, w }); }
+    y -= 12;
+  }
+  return out;
+}
+function report(name, bad) { if (bad.length) fails++; console.log((bad.length ? 'FAIL ' : 'ok   ') + name + (bad.length ? '\n      ' + bad.join('\n      ') : '')); }
+
+// 1a. an account whose movements go on at the top of page 2 (a date alone, then undated movements) with no headings repeated,
+// and a second account (same headings) further down the page: the movements above it belong to the first account
+{
+  const H = [[40, 'Fecha'], [100, 'Descripción'], [330, 'Débito'], [400, 'Crédito'], [470, 'Saldo']];
+  const row = (desc, deb, cred, bal) => [[100, desc], deb != null ? ['R:370', fmt(deb)] : [0, ''], cred != null ? ['R:440', fmt(cred)] : [0, ''], ['R:520', fmt(bal)]];
+  let bal = 1000; const L = [[[40, 'Banco Ejemplo - Resumen de cuenta']], [[40, 'Período 01/09/2026 al 30/09/2026']], H, [[100, 'Saldo anterior'], ['R:520', fmt(bal)]], [[40, '01/09/2026']]];
+  for (let i = 1; i <= 5; i++) { bal += 100; L.push(row('Deposito ' + i, null, 100, bal)); }
+  L.push('BREAK', [[40, '15/09/2026']]);
+  for (let i = 6; i <= 8; i++) { bal -= 50; L.push(row('Pago ' + i, 50, null, bal)); }
+  L.push([[100, 'Saldo final'], ['R:520', fmt(bal)]], [[40, 'CAJA DE AHORRO EN DOLARES']], H, [[100, 'Saldo anterior'], ['R:520', fmt(10)]], [[40, '20/09/2026']], row('Deposito U', null, 5, 15), [[100, 'Saldo final'], ['R:520', fmt(15)]]);
+  const res = P.parse(pages(L)), bad = [], acc = res.check.accounts || [];
+  if (res.rows.length !== 9) bad.push(`rows ${res.rows.length}/9`);
+  if (res.check.state !== 'ok') bad.push('check ' + res.check.state);
+  if (acc.length !== 2 || acc[0].count !== 8 || acc[1].count !== 1) bad.push('accounts ' + JSON.stringify(acc.map(a => [a.count, a.state])));
+  report('movements at the top of a page go with the account above, not the one whose headings come further down', bad);
+}
+// 1b. a card whose purchases go on at the top of page 2, with taxes under the last one, and the "Cuotas a vencer" table further down
+{
+  const H = [[40, 'FECHA'], [100, 'COMPROBANTE'], [180, 'DETALLE DE TRANSACCION'], [420, 'PESOS'], [490, 'DOLARES']];
+  const row = (d, ref, desc, a) => [[40, d], [100, ref], [180, desc], ['R:450', fmt(a)]];
+  const L = [[[40, 'CIERRE ACTUAL'], [120, '30-Sep-26']], H, [[180, 'SALDO ANTERIOR'], ['R:450', fmt(1000)], ['R:520', fmt(0)]], row('02-Sep-26', '', 'SU PAGO EN PESOS', -1000)];
+  let tot = 0; for (let i = 3; i <= 9; i++) { L.push(row(`0${i}-Sep-26`, '12345' + i, 'COMERCIO ' + i, 100)); tot += 100; }
+  L.push('BREAK', row('15-Sep-26', '223451', 'TIENDA', 50)); tot += 50;
+  L.push([[180, 'DB.RG 5617 30% ( 1000,00 )'], ['R:450', fmt(300)]], [[180, 'IMPUESTO DE SELLOS'], ['R:450', fmt(10)]]); tot += 310;
+  L.push([[180, 'SALDO ACTUAL'], ['R:450', fmt(tot)], ['R:520', fmt(0)]], { gap: 20 }, [[40, 'CUOTAS A VENCER']], [[40, 'FECHA'], [180, 'DETALLE'], [420, 'PESOS']]);
+  const res = P.parse(pages(L)), bad = [];
+  if (res.rows.length !== 11) bad.push(`rows ${res.rows.length}/11`);
+  if (res.check.state !== 'ok') bad.push('check ' + res.check.state);
+  const perc = P.percepciones(res.rows).total.percepciones;
+  if (perc !== 300) bad.push('percepciones ' + perc + '/300');
+  report('taxes at the top of a page go with the purchase above, with another table further down', bad);
+}
+console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
