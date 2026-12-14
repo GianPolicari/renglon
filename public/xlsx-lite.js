@@ -42,7 +42,7 @@
   }
 
   const xml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''); // characters XML 1.0 does not allow
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g, ''); // characters XML 1.0 does not allow
   function colName(i) { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; }
 
   // Excel day number of an ISO date (yyyy-mm-dd), counted from 1899-12-30
