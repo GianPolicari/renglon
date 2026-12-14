@@ -320,21 +320,30 @@ TOOLCARDS = '''
     </div>
   </section>'''
 
-PROMO_VIDEO = '''
+def promo_video(cls, title, slug, text):
+    """a 30-second captioned video, no sound; the paragraph carries the same content as text"""
+    return f'''
 
-  <section class="step promo t-perc">
-    <h2>Las percepciones del dólar tarjeta, en 30 segundos</h2>
-    <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" poster="/media/renglon-30s-v2.jpg" aria-describedby="promoText">
-      <source src="/media/renglon-30s-v2.mp4" type="video/mp4">
+  <section class="step promo{cls}">
+    <h2>{title}</h2>
+    <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" poster="/media/{slug}.jpg" aria-describedby="promoText">
+      <source src="/media/{slug}.mp4" type="video/mp4">
     </video>
-    <p id="promoText">Si pagaste algo en dólares con la tarjeta, el banco te cobró un 30% más a cuenta de Ganancias. Soltá tus resúmenes en Renglón y te sumamos, mes por mes, lo que te cobraron menos lo que el banco ya te devolvió. La devolución se pide a ARCA desde el 1 de enero. <a href="/percepciones/">Sumá las tuyas</a>.</p>
+    <p id="promoText">{text}</p>
   </section>'''
 
-VIDEO_LD = {
-    '@context': 'https://schema.org', '@type': 'VideoObject', 'name': 'Las percepciones del dólar tarjeta, en 30 segundos',
-    'description': 'Cómo sumar con Renglón las percepciones del dólar tarjeta de tus resúmenes, mes por mes y neto de devoluciones, para pedir la devolución a ARCA. Con un resumen inventado.',
-    'thumbnailUrl': SITE + '/media/renglon-30s-v2.jpg', 'contentUrl': SITE + '/media/renglon-30s-v2.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR',
-}
+def video_ld(name, desc, slug):
+    return {'@context': 'https://schema.org', '@type': 'VideoObject', 'name': name, 'description': desc,
+            'thumbnailUrl': f'{SITE}/media/{slug}.jpg', 'contentUrl': f'{SITE}/media/{slug}.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR'}
+
+EXCEL_VIDEO = promo_video('', 'Tu resumen a Excel, en 30 segundos', 'renglon-excel-30s',
+    'Soltá el PDF del home banking y Renglón te arma un movimiento por fila, con fecha, detalle e importe. Además controla que los saldos cierren, así sabés que no falta nada. Es gratis y el PDF se lee en tu navegador.')
+EXCEL_VIDEO_LD = video_ld('Tu resumen a Excel, en 30 segundos',
+    'Cómo pasar con Renglón el resumen PDF de tu banco a Excel, con un movimiento por fila y control de saldos. Con un resumen inventado.', 'renglon-excel-30s')
+PERC_VIDEO = promo_video(' t-perc', 'Las percepciones del dólar tarjeta, en 30 segundos', 'renglon-percepciones-30s',
+    'Si pagaste algo en dólares con la tarjeta, el banco te cobró un 30% más a cuenta de Ganancias. Soltá tus resúmenes y te sumamos, mes por mes, lo que te cobraron menos lo que el banco ya te devolvió. La devolución se pide a ARCA desde el 1 de enero.')
+PERC_VIDEO_LD = video_ld('Las percepciones del dólar tarjeta, en 30 segundos',
+    'Cómo sumar con Renglón las percepciones del dólar tarjeta de tus resúmenes, mes por mes y neto de devoluciones, para pedir la devolución a ARCA. Con un resumen inventado.', 'renglon-percepciones-30s')
 
 def home():
     tested = [b for b in BANKS if b['level'] != 'pending']
@@ -346,8 +355,8 @@ def home():
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
-         body + PROMO_VIDEO + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
-         ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD, VIDEO_LD])
+         body + EXCEL_VIDEO + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
+         ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD, EXCEL_VIDEO_LD])
 
 def perc_page():
     """Percepciones del dólar tarjeta: its own tool. Several statements at once, summed by month; no balance check or rows here."""
@@ -396,6 +405,7 @@ def perc_page():
     </div>
     <p class="notice">Antes de pedir la devolución, compará el neto de cada mes con "Mis Retenciones" en ARCA. Si falta alguna, consultá antes de cargarla a mano: ARCA revisa las que se cargan manualmente. No se guarda nada: si cerrás la página, se borra. ¿Querés también todos los movimientos? <a href="/">Pasá el resumen a Excel</a>.</p>
   </section>
+{PERC_VIDEO}
 
   <section class="step bank" id="guia">
     <h2>Cómo pedir la devolución, paso a paso</h2>
@@ -423,7 +433,7 @@ def perc_page():
     page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
          'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
          body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/share.js', '/app.js'], tool='perc',
-         ld=[PERC_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
+         ld=[PERC_LD, PERC_VIDEO_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
 
 PERC_LD = {
     '@context': 'https://schema.org', '@type': 'WebApplication', 'name': f'{NAME}: percepciones del dólar tarjeta', 'url': SITE + '/percepciones/',
