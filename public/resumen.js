@@ -425,7 +425,7 @@
       if (top > 0) { last = null; held = null; }
       if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
-      let descLeft = null, descRight = null;
+      let descLeft = null, descRight = null, fromBefore = null;   // the movement of the page before, carried over repeated headings
       if (slot != null && cols) setDescBounds();
       for (const ln of lines) { stats.chars += ln.text.length; stats.plain += (ln.text.match(/[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .,:\/$%()*\-]/g) || []).length; }
       for (let li = 0; li < lines.length; li++) {
@@ -434,7 +434,7 @@
         // the same headings repeated at the top of a new page: undated charges and the rest of a description under them
         // still go with the last movement of the page before
         const repeat = h && li === firstHead && pi > 0 && carried && cols && h.map(c => c.role).join() === cols.map(c => c.role).join();
-        if (h) { cols = h; last = repeat ? carried : null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
+        if (h) { cols = h; last = repeat ? carried : null; fromBefore = repeat ? carried : null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
         // the statement's closing date ("Cierre actual 28-Sep-26", not "Próximo cierre" nor "Cierre anterior"):
         // card taxes are charged on it, and ARCA lists the percepciones with that date
         for (let k = 0; k < ln.tokens.length && !cierreIso; k++) {
@@ -584,7 +584,9 @@
         // (the line right after it may be further down when the font is large: up to 30 points)
         const near14 = held && held.page === pi && (Math.abs(held.y - ln.y) <= 14 || (li === held.li + 1 && Math.abs(held.y - ln.y) <= 30)) && !kind ? held : null;
         if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; held.li = li; continue; }
-        if (!amounts.some(t => moneyColumn(cols, t)) && last && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
+        // (not to the movement of the page before, over repeated headings: a line with no amount there is a title,
+        // "TARJETA 5678 CONSUMOS DE OTRA PERSONA"; only a charge with an amount goes with it)
+        if (!amounts.some(t => moneyColumn(cols, t)) && last && last !== fromBefore && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
           last.desc = (last.desc + ' ' + ln.text).trim();
           continue;
         }

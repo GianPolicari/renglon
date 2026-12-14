@@ -67,4 +67,21 @@ function report(name, bad) { if (bad.length) fails++; console.log((bad.length ? 
     report('headings "' + H.map(h => h[1]).join(' | ') + '"', bad);
   }
 }
+// 3. the title of a second cardholder right under the headings repeated on page 2 is not part of the last purchase of page 1
+{
+  const H = [[40, 'FECHA'], [100, 'COMPROBANTE'], [180, 'DETALLE DE TRANSACCION'], [420, 'PESOS'], [490, 'DOLARES']];
+  const row = (d, ref, desc, a) => [[40, d], [100, ref], [180, desc], ['R:450', fmt(a)]];
+  const L = [[[40, 'CIERRE ACTUAL'], [120, '30-Sep-26']], H, [[180, 'SALDO ANTERIOR'], ['R:450', fmt(1000)], ['R:520', fmt(0)]], row('02-Sep-26', '', 'SU PAGO EN PESOS', -1000)];
+  let tot = 0; for (let i = 3; i <= 8; i++) { L.push(row(`0${i}-Sep-26`, '12345' + i, 'COMERCIO ' + i, 100)); tot += 100; }
+  L.push('BREAK', [[40, 'Banco Ejemplo   Página 2']], H, [[180, 'TARJETA 5678 CONSUMOS DE OTRA PERSONA']]);
+  for (let i = 10; i <= 12; i++) { L.push(row(`${i}-Sep-26`, '22345' + i, 'TIENDA ' + i, 50)); tot += 50; }
+  L.push([[180, 'IMPUESTO DE SELLOS'], ['R:450', fmt(10)]], [[180, 'SALDO ACTUAL'], ['R:450', fmt(tot + 10)], ['R:520', fmt(0)]]);
+  const res = P.parse(pages(L)), bad = [];
+  const c8 = res.rows.find(r => /COMERCIO 8/.test(r.desc));
+  if (res.rows.length !== 11) bad.push(`rows ${res.rows.length}/11`);
+  if (res.check.state !== 'ok') bad.push('check ' + res.check.state);
+  if (!c8 || c8.desc !== 'COMERCIO 8') bad.push('desc ' + (c8 && c8.desc));
+  if (res.rows[res.rows.length - 1].desc !== 'IMPUESTO DE SELLOS') bad.push('last row ' + res.rows[res.rows.length - 1].desc);
+  report('a title under the headings repeated on page 2 is not glued to the last purchase of page 1', bad);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
