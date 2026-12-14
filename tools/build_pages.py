@@ -262,7 +262,7 @@ def converter(h1, lede, extra='', after=''):
         <input type="file" id="file" accept="application/pdf">
         <span class="up">{icon('upload')}</span>
         <strong>Arrastrá el PDF acá</strong>
-        <small>Cuentas en pesos o en dólares y tarjetas de crédito. El original del home banking, no una foto ni un escaneo. Hasta 25 MB.</small>
+        <small>Cuentas en pesos o en dólares y tarjetas de crédito. Mejor el original del home banking; un PDF escaneado también se lee, más lento. Hasta 25 MB.</small>
         <span class="btn primary">Elegir archivo</span>
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
@@ -347,7 +347,7 @@ def perc_page():
         <input type="file" id="file" accept="application/pdf" multiple>
         <span class="up">{icon('upload')}</span>
         <strong>Arrastrá los PDF acá</strong>
-        <small>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Los originales del home banking, no fotos ni escaneos.</small>
+        <small>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
         <span class="btn primary">Elegir archivos</span>
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
@@ -529,7 +529,7 @@ FAQ = [
  ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, ICBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
  ('¿Qué pasa si los saldos no coinciden?', 'Te mostramos en qué movimiento se corta la cuenta. Suele pasar cuando una línea del PDF tiene un formato distinto. No uses ese Excel sin revisar: compará esas filas con el resumen.'),
  ('¿Sirve para la tarjeta de crédito?', 'Sí. Separa pesos y dólares, detecta las cuotas (por ejemplo 03/06), incluye pagos, impuestos y cargos, y controla que el saldo anterior más todo eso dé el saldo actual en cada moneda.'),
- ('¿Lee resúmenes escaneados o fotos?', 'No. Hace falta el PDF original que baja el home banking, que trae el texto adentro. Un escaneo o una foto no se pueden leer sin reconocimiento de imágenes.'),
+ ('¿Lee resúmenes escaneados o fotos?', 'Sí, si están en PDF. Cuando el PDF es una imagen (un escaneo, o resúmenes que el banco arma sin texto adentro), Renglón lee el texto con reconocimiento de caracteres, también dentro de tu navegador y sin subir nada. Tarda unos segundos por página y puede confundir algún número, así que revisá los importes: el control de saldos te marca dónde no cierra. Con el PDF original del home banking el resultado es exacto.'),
  ('¿Y si el PDF tiene contraseña?', 'Escribila en la página cuando te la pida: el PDF se abre en tu navegador y la contraseña no se envía ni se guarda. No le saques la contraseña imprimiendo el PDF (por ejemplo con Microsoft Print to PDF): eso suele convertir las páginas en imágenes y el resumen ya no se puede leer.'),
  ('¿Cuesta algo?', 'No. Es gratis y no hace falta crear una cuenta.'),
  ('¿Es asesoramiento contable?', 'No. Es una herramienta para pasar datos de un formato a otro. Revisá siempre el resultado contra el resumen original.'),
@@ -618,7 +618,7 @@ def llms():
 - Controla que el saldo anterior más los movimientos dé el saldo final, y marca las filas que no cierran.
 - Lee cuentas en pesos y en dólares, tarjetas con cuotas, y resúmenes con varias cuentas (cada una se controla aparte).
 - Suma las percepciones del dólar tarjeta (RG 5617) por mes, descontando las devoluciones del banco, para comparar con "Mis Retenciones" antes de pedir la devolución a ARCA. Se pueden sumar varios resúmenes del año.
-- No lee escaneos ni fotos: hace falta el PDF original del home banking.
+- Un PDF escaneado o que es una imagen se lee con reconocimiento de caracteres (en el navegador): es más lento y conviene revisar los importes.
 - Está en prueba (beta). No es asesoramiento contable ni impositivo.
 
 ## Bancos y tarjetas

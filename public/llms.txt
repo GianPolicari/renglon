@@ -7,7 +7,7 @@
 - Controla que el saldo anterior más los movimientos dé el saldo final, y marca las filas que no cierran.
 - Lee cuentas en pesos y en dólares, tarjetas con cuotas, y resúmenes con varias cuentas (cada una se controla aparte).
 - Suma las percepciones del dólar tarjeta (RG 5617) por mes, descontando las devoluciones del banco, para comparar con "Mis Retenciones" antes de pedir la devolución a ARCA. Se pueden sumar varios resúmenes del año.
-- No lee escaneos ni fotos: hace falta el PDF original del home banking.
+- Un PDF escaneado o que es una imagen se lee con reconocimiento de caracteres (en el navegador): es más lento y conviene revisar los importes.
 - Está en prueba (beta). No es asesoramiento contable ni impositivo.
 
 ## Bancos y tarjetas

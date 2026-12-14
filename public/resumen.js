@@ -307,6 +307,20 @@
   const LEADING_DATE = /^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\s+/;
   function dateOnly(ln) { const d = readDate(ln.tokens); return d && d.used === ln.tokens.length ? d : null; }
 
+  // where a page holds tables side by side: the x of each heading after the first, or null.
+  // A heading line that names a date column more than once, where every part from one date to the next is a heading by itself.
+  function sideBySide(items) {
+    for (const ln of toLines(items)) {
+      const dates = ln.tokens.filter(t => roleOf(t.s) === 'date');
+      if (dates.length < 2 || ln.tokens.some(t => isAmount(t.s))) continue;
+      const cuts = dates.slice(1).map(t => t.x - 2);
+      const edges = [-Infinity, ...cuts, Infinity];
+      const ok = edges.slice(0, -1).every((e, k) => { const h = headerFrom(ln.tokens.filter(t => t.x >= e && t.x < edges[k + 1])); return h && h.some(c => c.role === 'date'); });
+      if (ok) return cuts;
+    }
+    return null;
+  }
+
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
     let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
@@ -326,10 +340,32 @@
       return bal;
     }
 
+    // two or more tables side by side on a page (pesos and dollars, or two cardholders): each is read on its own, left first
+    let cuts = null;
+    const parts = [], slotCur = [];
     pages.forEach((items, pi) => {
+      const found = sideBySide(items);
+      if (found) cuts = found; else if (!toLines(items).some(l => readHeader(l))) { /* no heading on this page: the tables of the page before go on */ } else cuts = null;
+      if (!cuts) { slotCur.length = 0; parts.push([items, pi]); return; }
+      const edges = [-Infinity, ...cuts, Infinity];
+      for (let k = 0; k < edges.length - 1; k++) {
+        const part = items.filter(i => i.x >= edges[k] && i.x < edges[k + 1]);
+        // a table titled in dollars ("Consumos en dólares") whose column only says "Importe": its amounts are dollars
+        const ls = toLines(part), hi = ls.findIndex(l => readHeader(l));
+        const title = ls.slice(0, hi < 0 ? 0 : hi + 1).map(l => l.text).join(' ');
+        if (hi >= 0) slotCur[k] = /d[oó]lar|u\$s|us\$|\busd\b/i.test(title) && !/\bpesos\b/i.test(title) ? 'USD' : null;
+        parts.push([part, pi, slotCur[k] || null, k]);
+      }
+    });
+    const slotCols = [];
+    parts.forEach(([items, pi, partCur, slot]) => {
+      // each table keeps its own columns when it goes on over the next page
+      if (slot != null) { if (slotCols[slot]) cols = slotCols[slot]; last = null; held = null; }
       const lines = toLines(items);
+      if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
       let descLeft = null, descRight = null;
+      if (slot != null && cols) setDescBounds();
       for (const ln of lines) { stats.chars += ln.text.length; stats.plain += (ln.text.match(/[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .,:\/$%()*\-]/g) || []).length; }
       for (let li = 0; li < lines.length; li++) {
         const ln = lines[li];
@@ -493,6 +529,7 @@
         descLeft = dc ? dc.x : (dateC ? dateC.r : null);
         descRight = firstMoney != null ? firstMoney : (dc ? dc.r + 200 : null);
       }
+      if (slot != null) slotCols[slot] = cols;
     });
 
     // dates printed without a year take it from the latest full date on the statement: a movement's if any has one,
@@ -701,20 +738,24 @@
       line.base = taxBase(r.desc);
       if (refund) refunds.push(line); else { month(ym).percepciones = r2(month(ym).percepciones + v); line.left = v; charges.push(line); }
     }
-    const before = (c, d) => !d || !c.date || c.date <= d;
+    const before = (c, d) => !d.date || !c.date || c.date <= d.date;
+    // a refund dated before its percepción in the same statement (the percepción printed without a date takes the closing date,
+    // a payment in dollars before the closing gives it back): it gives back that one when base or amount match to the cent
+    const sameStatement = (c, d) => c.file === d.file;
     const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 0.011;
     const apply = (d, c, amount) => { c.left = r2(c.left - amount); d.forYm = c.ym; d.forDate = c.date; const m = month(c.ym); m.devoluciones = r2(m.devoluciones - amount); };
     const open = refunds.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : 1);
     // 1) the same base, or the same amount: the whole percepción was given back
     for (const d of open.slice()) {
       const amt = -d.pesos;
-      const c = charges.find(c => c.left > 0.011 && before(c, d.date) && near(c.left, c.pesos) && (d.base != null && c.base != null ? near(c.base, d.base) : near(c.pesos, amt)));
+      const match = c => c.left > 0.011 && near(c.left, c.pesos) && (d.base != null && c.base != null ? near(c.base, d.base) : near(c.pesos, amt));
+      const c = charges.find(c => before(c, d) && match(c)) || charges.find(c => !before(c, d) && sameStatement(c, d) && match(c));
       if (c) { apply(d, c, amt); open.splice(open.indexOf(d), 1); }
     }
     // 2) otherwise the latest earlier percepción that still has that much left (a partial refund)
     for (const d of open) {
       const amt = -d.pesos;
-      const c = charges.filter(c => before(c, d.date) && c.left >= amt - 0.011).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1)[0];
+      const c = charges.filter(c => before(c, d) && c.left >= amt - 0.011).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1)[0];
       if (c) apply(d, c, amt); else d.earlier = true;
     }
     for (const m of months.values()) m.neto = r2(m.percepciones + m.devoluciones);
@@ -746,6 +787,21 @@
       sinDevolucion, sinDevolucionYm: [...new Set(unpaid.map(c => c.ym))].sort(), repetidas: [...dup.values()] } };
   }
 
-  const api = { parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer, percepciones, taxKind };
+  // words read by character recognition (Tesseract blocks, from a page drawn at `scale`) as the text items of a PDF page:
+  // x from the left and y from the bottom, in PDF points. Table borders read as "|" are dropped, and the letters
+  // recognition mixes up with digits are put right inside numbers and dates ("1.5O0,0O" is 1.500,00).
+  function fromOcr(blocks, scale, height) {
+    const items = [];
+    for (const b of blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) {
+      let s = String(w.text || '').replace(/^[|¦\[\]]+|[|¦\[\]]+$/g, '').trim();
+      if (!s || /^[|¦_=~'"`«»,.:;]+$/.test(s)) continue;
+      if (/^[-−(]?[$]?[\dOoIl.,/]+[)]?$/.test(s) && (s.match(/\d/g) || []).length >= 2) s = s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
+      const bb = w.bbox; if (!bb) continue;
+      items.push({ str: s.slice(0, 500), x: bb.x0 / scale, y: height - bb.y1 / scale, w: (bb.x1 - bb.x0) / scale });
+    }
+    return items;
+  }
+
+  const api = { fromOcr, parse, parseAmount, isAmount, readDate, toLines, readHeader, summaryKind, detectIssuer, percepciones, taxKind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ResumenParser = api;
 })(typeof self !== 'undefined' ? self : this);

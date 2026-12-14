@@ -28,7 +28,7 @@
   let result = null, baseName = 'resumen', runId = 0, fid = null, lastLayout = null, lastOutcome = null, isSample = false, lastPages = null;
 
   // Safety limits: a hostile or broken PDF must not freeze the browser.
-  const LIMITS = { bytes: 25 * 1024 * 1024, pages: 300, textChars: 3000000, itemsPerPage: 25000, totalMs: 60000, pageMs: 8000 };
+  const LIMITS = { bytes: 25 * 1024 * 1024, pages: 300, textChars: 3000000, itemsPerPage: 25000, totalMs: 60000, pageMs: 8000, ocrPages: 20, ocrMs: 240000 };
   class Stop extends Error { constructor(outcome, msg) { super(msg); this.outcome = outcome; } }
   const withTimeout = (p, ms, outcome, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Stop(outcome, msg)), ms))]);
   const isPdf = buf => String.fromCharCode.apply(null, new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).indexOf('%PDF-') !== -1;
@@ -95,6 +95,58 @@
     } finally { doc.destroy(); }
   }
 
+  // ---- statements that are a picture (a scan, a photo, or BBVA's account PDFs, which carry no text): read here with
+  // character recognition (Tesseract, self-hosted, in a worker of this page). Its files (about 6 MB) are fetched only for these.
+  let ocrLoading = null;
+  function ocrEngine() {
+    if (!ocrLoading) {
+      ocrLoading = new Promise((res, rej) => {
+        if (window.Tesseract) return res(window.Tesseract);
+        const sc = document.createElement('script'); sc.src = '/vendor/tesseract/tesseract.min.js';
+        sc.onload = () => window.Tesseract ? res(window.Tesseract) : rej(new Error('ocr'));
+        sc.onerror = () => rej(new Error('ocr'));
+        document.head.appendChild(sc);
+      }).then(Tess => {
+        // the faster engine for browsers with SIMD (nearly all), the plain one for the rest
+        const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+        return Tess.createWorker('spa', 1, { workerPath: '/vendor/tesseract/worker.min.js', corePath: `/vendor/tesseract/tesseract-core-${simd ? 'simd-' : ''}lstm.wasm.js`,
+          langPath: '/vendor/tesseract/lang', gzip: true, workerBlobURL: false, cacheMethod: 'none' });
+      }).catch(e => { ocrLoading = null; throw new Stop('ocr_load', 'No se pudo cargar el lector de imágenes. Revisá la conexión y probá de nuevo.'); });
+    }
+    return ocrLoading;
+  }
+  async function ocrExtract(buf, run) {
+    const engine = await withTimeout(ocrEngine(), 90000, 'timeout', 'Cargar el lector de imágenes tardó demasiado. Revisá la conexión y probá de nuevo.');
+    const task = (await pdfLib()).getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
+      disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false });
+    const doc = await openDoc(task);
+    const started = performance.now();
+    try {
+      const n = Math.min(doc.numPages, LIMITS.ocrPages), pages = [];
+      for (let i = 1; i <= n; i++) {
+        if (performance.now() - started > LIMITS.ocrMs) throw new Stop('timeout', 'Leer las imágenes tardó demasiado y se frenó.');
+        if (run !== runId) return pages;
+        $('#status').textContent = `Este PDF es una imagen: leyendo el texto de la página ${i} de ${n}… (tarda unos segundos por página)`;
+        const pg = await doc.getPage(i);
+        const base = pg.getViewport({ scale: 1 });
+        const scale = Math.min(3, 3500 / Math.max(base.width, base.height));
+        const vp = pg.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await withTimeout(pg.render({ canvasContext: ctx, viewport: vp }).promise, 20000, 'timeout', `La página ${i} tardó demasiado y se frenó.`);
+        const { data } = await withTimeout(engine.recognize(canvas, {}, { blocks: true, text: false }), 60000, 'timeout', `La página ${i} tardó demasiado y se frenó.`);
+        pages.push(P.fromOcr(data.blocks, scale, base.height));
+        canvas.width = canvas.height = 0;
+      }
+      pages.skipped = doc.numPages - n;
+      return pages;
+    } finally { doc.destroy(); }
+  }
+  // the date of today here (not in UTC, which is already tomorrow from 21:00 in Argentina)
+  const localIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
   async function handle(buf, name) {
     const run = ++runId;
     fid = window.RenglonTelemetry ? window.RenglonTelemetry.newFileId() : null;
@@ -110,11 +162,23 @@
     if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF.');
     $('#status').textContent = 'Leyendo el PDF…'; $('#status').dataset.state = '';
     try {
-      const pages = await extract(buf, run);
+      // PDF.js takes the bytes it is given, so it gets a copy: a picture statement is opened a second time to read its images
+      let pages = await extract(buf.slice(0), run);
       if (run !== runId) return;
+      let ocr = false;
+      if (pages.reduce((a, p) => a + p.reduce((b, i) => b + i.str.length, 0), 0) < 50) {
+        pages = await ocrExtract(buf, run);
+        if (run !== runId) return;
+        ocr = true;
+        if (pages.reduce((a, p) => a + p.reduce((b, i) => b + i.str.length, 0), 0) < 50) return fail('no_text', 'No encontramos texto en este PDF, ni leyendo sus imágenes. Si es una foto o un escaneo, probá con el PDF original del home banking; si tiene contraseña, la podés escribir acá.');
+      }
       lastPages = pages;
-      if (pages.reduce((a, p) => a + p.reduce((b, i) => b + i.str.length, 0), 0) < 50) return fail('no_text', 'Este PDF no tiene texto que se pueda leer: es un escaneo, una foto o una copia "impresa" a PDF (pasa al sacarle la contraseña con Microsoft Print to PDF). Usá el PDF original del home banking; si tiene contraseña, la podés escribir acá.');
       result = P.parse(pages);
+      if (ocr) {
+        result.ocr = true;
+        result.warnings.unshift('Este PDF es una imagen, así que su texto se leyó con reconocimiento de caracteres. Puede confundir algún número: revisá los importes contra el resumen, sobre todo si los saldos no cierran.'
+          + (pages.skipped ? ` Se leyeron las primeras ${LIMITS.ocrPages} páginas de ${LIMITS.ocrPages + pages.skipped}.` : ''));
+      }
       const ms = Math.round(performance.now() - t0);
       render(result, pages.length);
       showPerc();
@@ -133,7 +197,7 @@
     } catch (e) {
       if (e instanceof Stop) return fail(e.outcome, e.message);
       console.error(e);
-      fail('error', 'No se pudo leer este PDF. Puede estar dañado o tener un formato que no soportamos.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
+      return fail('error', 'No se pudo leer este PDF. Puede estar dañado o tener un formato que no soportamos.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
     }
   }
 
@@ -166,7 +230,7 @@
   function render(res, nPages) {
     const n = res.rows.length, st = res.check.state;
     if (PERC) {   // only the percepciones matter here: no balance check, download or rows
-      $('#status').textContent = n ? `${baseName}: se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}.` : `${baseName}: no se encontraron movimientos. Puede que su formato todavía no esté soportado.`;
+      $('#status').textContent = n ? `${baseName}: se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}.` + (res.ocr ? ' Es una imagen y se leyó con reconocimiento de caracteres: revisá los importes contra el resumen.' : '') : `${baseName}: no se encontraron movimientos. Puede que su formato todavía no esté soportado.`;
       $('#status').dataset.state = n ? 'ok' : 'bad';
       return;
     }
@@ -339,7 +403,7 @@
   $('#percX').addEventListener('click', () => {
     const yc = yearCalc(), months = yc.months; if (!months.length) return;
     const M = v => ({ money: v });
-    const R = [[{ v: 'Percepciones del dólar tarjeta', s: 'title' }], [{ v: `${yearPerc.size === 1 ? '1 resumen sumado' : yearPerc.size + ' resúmenes sumados'} con renglon.com.ar, el ${dmy(new Date().toISOString().slice(0, 10))}`, s: 'sub' }], [],
+    const R = [[{ v: 'Percepciones del dólar tarjeta', s: 'title' }], [{ v: `${yearPerc.size === 1 ? '1 resumen sumado' : yearPerc.size + ' resúmenes sumados'} con renglon.com.ar, el ${dmy(localIso())}`, s: 'sub' }], [],
       ['Mes', 'Percepciones (RG 5617)', 'Devoluciones del banco', 'Neto', 'IVA RG 4240', 'IIBB'].map(v => ({ v, s: 'head' }))];
     for (const m of months) R.push([monthName(m.ym), M(m.percepciones), M(m.devoluciones), M(m.neto), M(m.iva4240), M(m.iibb)]);
     const n = months.length, col = c => `${c}5:${c}${n + 4}`;
@@ -372,7 +436,7 @@
     const bank = BANKS[result.issuer] || '';
     const title = (card ? 'Resumen de tarjeta' : 'Resumen de cuenta') + (bank ? ' · ' + bank : '');
     const period = dates.length ? `Movimientos del ${dmy(dates[0])} al ${dmy(dates[dates.length - 1])}` : '';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localIso();
     const flagged = result.rows.filter(r => r.flags.length).length;
     const verdict = st => st === 'ok' ? { v: 'Cierra: la suma de los movimientos da el saldo del resumen', s: 'ok' }
       : st === 'mismatch' ? { v: 'No cierra: revisá las filas marcadas en la hoja Movimientos', s: 'bad' }
@@ -502,14 +566,16 @@
     const files = Array.from(list || []).slice(0, PERC ? 36 : 1); if (!files.length) return;
     own();
     if (PERC) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);   // your own statements replace the sample
+    let notSummed = 0;
     for (const f of files) {
       const out = await handle(await f.arrayBuffer(), f.name);
       if (!PERC) continue;
+      if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
       else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no tiene percepciones.`);
       showPerc();
     }
-    if (PERC && files.length > 1) { const st = $('#status'); st.textContent = `Se leyeron ${files.length} archivos.`; st.dataset.state = 'ok'; }
+    if (PERC && files.length > 1) { const st = $('#status'); st.textContent = notSummed ? `Se sumaron ${files.length - notSummed} de ${files.length} archivos: abajo dice por qué no se sumaron los otros.` : `Se leyeron y sumaron los ${files.length} archivos.`; st.dataset.state = notSummed ? 'warn' : 'ok'; }
   }
   input.addEventListener('change', async () => { const fs = input.files; await take(fs); input.value = ''; });
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -522,7 +588,10 @@
     const file = SAMPLES[key]; isSample = true;
     const a = document.createElement('a'); a.href = file; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Abrí el PDF de ejemplo';
     const n = $('#sampleNote'); n.replaceChildren('Es un resumen inventado (banco y datos de ejemplo). ', a, ' para compararlo con el resultado.'); n.hidden = false;
-    const r = await fetch(file); handle(await r.arrayBuffer(), file.split('/').pop());
+    let buf = null;
+    try { const r = await fetch(file); if (r.ok) buf = await r.arrayBuffer(); } catch (e) {}
+    if (!buf) { $('#status').textContent = 'No se pudo cargar el ejemplo. Revisá la conexión y probá de nuevo.'; $('#status').dataset.state = 'bad'; return; }
+    handle(buf, file.split('/').pop());
   }
   $('#demo1').addEventListener('click', () => demo('cuenta'));
   $('#demo2').addEventListener('click', () => demo('importe'));
