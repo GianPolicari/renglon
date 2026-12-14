@@ -272,6 +272,14 @@
     return null;
   }
 
+  // "Saldo al 30/09/2026": the date a balance is at. Printed at the start and at the end, the earlier one is the opening balance
+  function balanceAt(tokens) {
+    for (let k = 0; k + 2 < tokens.length; k++) if (/^saldo$/i.test(tokens[k].s) && /^al$/i.test(tokens[k + 1].s)) { const d = readDate(tokens.slice(k + 2)); return (d && d.iso) || null; }
+    return null;
+  }
+  // a balance line that starts with its date ("30-09-26 SALDO ANTERIOR 1.000,00") in a table with no balance column
+  const BALANCE_LINE_RE = /^(saldo (anterior|inicial|actual|final|total|al)\b|nuevo saldo|total a pagar)/i;
+
   const CURRENCY_CODE = /^(ARS|BRL|USD|EUR|UYU|CLP|MXN|PYG|COP|PEN|BOB|GBP|CAD|AUD|JPY|CNY|CHF)$/;
   const hasLocal = cols => !!(cols && cols.others && cols.others.some(o => /^(equivalente|local)$|^pesos usados/i.test(o.s)));
   // a token that belongs to the local-currency columns: its code or its amount, right of the money column
@@ -350,6 +358,7 @@
     // every opening and closing balance printed on the statement, per currency (a box at the top and the table may both print it)
     const printed = { ars: { opening: [], closing: [] }, usd: { opening: [], closing: [] } };
     const seen = (cur, k, v) => { if (v != null && !printed[cur][k].some(x => near(x, v))) printed[cur][k].push(v); };
+    const balAt = {};   // the first "Saldo al <date>" read above the table, per currency
     function running() {
       let bal = sec.summary.opening != null ? sec.summary.opening : null;
       for (const r of rows) {
@@ -415,9 +424,17 @@
           if ((sk === 'opening' || sk === 'closing') && am.length === 1) {
             // "Saldo anterior U$S 12,50" goes with the dollars of a card; a bank account takes it either way
             const cur = (am[0].cur || am[0].curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
-            if (summary[cur][sk] == null) summary[cur][sk] = v;
-            if (sec.summary[sk] == null) sec.summary[sk] = v;
-            seen(cur, sk, v);
+            let k = sk;
+            const at = sk === 'closing' ? balanceAt(ln.tokens) : null, p = at && balAt[cur];
+            if (at && !p) balAt[cur] = { at, v };
+            else if (p && at < p.at) k = 'opening';
+            else if (p && at > p.at) {   // the one read first was the opening balance, this one is the closing
+              for (const o of [summary[cur], sec.summary]) { if (o.opening == null) o.opening = p.v; if (near(o.closing, p.v)) o.closing = v; }
+              seen(cur, 'opening', p.v);
+            }
+            if (summary[cur][k] == null) summary[cur][k] = v;
+            if (sec.summary[k] == null) sec.summary[k] = v;
+            seen(cur, k, v);
           } else if ((sk === 'opening' || sk === 'closing') && am.length === 2 && am.every(t => t.cur || t.curHint)) {
             // "Saldo anterior $ 1.234,56 U$S 0,00": one amount for each currency
             for (const t of am) { const cur = (t.cur || t.curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(t.s); if (summary[cur][sk] == null) summary[cur][sk] = v; seen(cur, sk, v); }
@@ -435,9 +452,13 @@
           if (i > 0) toks = [toks[i], ...toks.slice(0, i), ...toks.slice(i + 1)];
         }
         const amounts = toks.filter(t => isAmount(t.s));
-        const kind = summaryKind(ln.text);
+        let kind = summaryKind(ln.text);
+        // "Saldo al 30/09/2026" before any movement of the account: its opening balance
+        if (kind === 'closing' && !sec.rows && sec.summary.opening == null && balanceAt(toks)) kind = 'opening';
         const onlyBalance = !amounts.some(t => { const c = moneyColumn(cols, t); return c && c.role !== 'balance'; });
-        if (kind && (!readDate(toks) || ((kind === 'opening' || kind === 'closing') && onlyBalance && cols.some(c => c.role === 'balance')))) {   // "Saldo anterior ... 12.345,67"
+        const lead = readDate(toks), hasBalance = cols.some(c => c.role === 'balance');
+        const balanceLine = (kind === 'opening' || kind === 'closing') && (hasBalance ? onlyBalance : lead && BALANCE_LINE_RE.test(toks.slice(lead.used).map(t => t.s).join(' ')));
+        if (kind && (!lead || balanceLine)) {   // "Saldo anterior ... 12.345,67"
           for (const t of amounts) {
             const c = moneyColumn(cols, t);
             const hint = t.cur || (c && (c.role === 'ars' || c.role === 'usd') ? null : t.curHint);

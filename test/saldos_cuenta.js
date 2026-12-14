@@ -51,4 +51,24 @@ for (const [name, o] of Object.entries(cases)) {
   if (bad.length) fails++;
   console.log((bad.length ? 'FAIL ' : 'ok   ') + name + (bad.length ? '\n      ' + bad.join('\n      ') : ''));
 }
+// "Saldo al 30/09/2026" and "Saldo al 31/10/2026" above the table: the earlier one is the opening balance
+// (and a table with a single "Importe" column and no balance column, whose balance lines start with their date)
+{
+  const H = [[40, 'FECHA'], [100, 'CONCEPTO'], ['R:380', 'DEBITOS'], ['R:460', 'CREDITOS'], ['R:540', 'SALDO']];
+  const mv = [[[40, '02/10/2026'], [100, 'TRANSFERENCIA RECIBIDA'], ['R:460', '250.000,00'], ['R:540', '350.000,00']], [[40, '05/10/2026'], [100, 'PAGO SERVICIOS'], ['R:380', '50.000,00'], ['R:540', '300.000,00']]];
+  const cases = {
+    'saldo al 30/09 y saldo al 31/10 arriba de la tabla': page([[[40, 'Saldo al 30/09/2026'], ['R:300', '100.000,00']], [[40, 'Saldo al 31/10/2026'], ['R:300', '300.000,00']], H, ...mv]),
+    'saldo al 31/10 antes que saldo al 30/09 arriba de la tabla': page([[[40, 'Saldo al 31/10/2026'], ['R:300', '300.000,00']], [[40, 'Saldo al 30/09/2026'], ['R:300', '100.000,00']], H, ...mv]),
+    'columna Importe sin saldo, saldos con fecha': page([[[40, 'FECHA'], [100, 'CONCEPTO'], ['R:450', 'IMPORTE']], [[40, '30/09/2026'], [100, 'SALDO ANTERIOR'], ['R:450', '100.000,00']],
+      [[40, '02/10/2026'], [100, 'TRANSFERENCIA RECIBIDA'], ['R:450', '250.000,00']], [[40, '05/10/2026'], [100, 'PAGO SERVICIOS'], ['R:450', '-50.000,00']], [[40, '31/10/2026'], [100, 'SALDO FINAL'], ['R:450', '300.000,00']]]),
+  };
+  for (const [name, pages] of Object.entries(cases)) {
+    const res = P.parse(pages), c = res.check, bad = [];
+    if (res.rows.length !== 2) bad.push(`rows ${res.rows.length}/2`);
+    if (c.state !== 'ok') bad.push('check ' + c.state);
+    if (!near(c.opening, 100000) || !near(c.closing, 300000)) bad.push(`saldos ${c.opening} / ${c.closing}`);
+    if (bad.length) fails++;
+    console.log((bad.length ? 'FAIL ' : 'ok   ') + name + (bad.length ? '\n      ' + bad.join('\n      ') : ''));
+  }
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

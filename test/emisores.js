@@ -203,4 +203,14 @@ for (const carry of ['SALDO A TRANSPORTAR', 'Saldo transportado', 'Pasan a hoja 
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `letterhead with limits above the headings of page 2, and "${carry}"`);
 }
+// "30-09-26 SALDO ANTERIOR 1.000,00": balance lines that start with a date are the balances, not movements
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '30-09-26'], [170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[40, '30-10-26'], [170, 'SALDO ACTUAL'], ['R:480', '500,00'], ['R:560', '10,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.check.ars.opening === 1000 && res.check.usd.closing === 10;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'previous and current balance lines with a date');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
