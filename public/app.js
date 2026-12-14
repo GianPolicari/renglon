@@ -226,6 +226,8 @@
     return el;
   }
   const r2 = x => Math.round(x * 100) / 100;
+  // the value of a total, written next to its formula for the viewers that do not calculate
+  const colSum = (rows, i) => r2(rows.reduce((a, r) => a + (r[i] && typeof r[i].money === 'number' ? r[i].money : 0), 0));
 
   function render(res, nPages) {
     const n = res.rows.length, st = res.check.state;
@@ -359,8 +361,13 @@
       if (!isSample) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
-      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample,
-        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: baseName })) });
+      const key = [dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|');
+      // banks name every month's file the same ("resumen.pdf"): each statement keeps a name of its own, so a refund is not
+      // taken for one of the same statement and the same percepción in two of them is still noticed
+      let name = baseName;
+      for (let i = 2; [...yearPerc].some(([k, v]) => k !== key && v.name === name); i++) name = `${baseName} (${i})`;
+      yearPerc.set(key, { name, bank: BANKS[result.issuer] || '', p, sample: isSample,
+        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: name })) });
     }
     const now = $('#percNow');
     now.hidden = !has;
@@ -407,7 +414,7 @@
       ['Mes', 'Percepciones (RG 5617)', 'Devoluciones del banco', 'Neto', 'IVA RG 4240', 'IIBB'].map(v => ({ v, s: 'head' }))];
     for (const m of months) R.push([monthName(m.ym), M(m.percepciones), M(m.devoluciones), M(m.neto), M(m.iva4240), M(m.iibb)]);
     const n = months.length, col = c => `${c}5:${c}${n + 4}`;
-    R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map(c => ({ f: `SUM(${col(c)})`, s: 'totalMoney' }))], []);
+    R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map((c, i) => ({ f: `SUM(${col(c)})`, v: colSum(R.slice(4), i + 1), s: 'totalMoney' }))], []);
     R.push([{ v: 'Resúmenes sumados', s: 'section' }]);
     for (const { name, bank } of yearPerc.values()) R.push([{ v: name + (bank ? ' (' + bank + ')' : ''), s: 'plain' }]);
     for (const x of yearNotes(yc)) R.push([], [{ v: x, s: 'note' }]);
@@ -430,7 +437,7 @@
     const M = v => v == null ? '' : { money: v }, letter = i => window.RenglonXlsx.colName(i);
     const flagCol = s.head.length - 1;
     const mov = [s.head, ...s.rows.map(r => r.map((v, i) => i === flagCol && v ? { v, s: 'flag' } : v))];
-    const total = s.head.map((_, i) => i === (s.descCol || 1) ? { v: 'Total', s: 'totalLabel' } : s.money.includes(i) ? { f: `SUBTOTAL(9,${letter(i)}2:${letter(i)}${n + 1})`, s: 'totalMoney' } : { v: '', s: 'totalLabel' });
+    const total = s.head.map((_, i) => i === (s.descCol || 1) ? { v: 'Total', s: 'totalLabel' } : s.money.includes(i) ? { f: `SUBTOTAL(9,${letter(i)}2:${letter(i)}${n + 1})`, v: colSum(s.rows, i), s: 'totalMoney' } : { v: '', s: 'totalLabel' });
     mov.push(total);
     const dates = result.rows.map(r => r.date).filter(Boolean).sort();
     const bank = BANKS[result.issuer] || '';
@@ -493,15 +500,7 @@
   $('#dlC').addEventListener('click', () => {
     if (!result) return;
     const s = sheet();
-    // Excel in Spanish expects ";" between columns and "," as the decimal mark; text that starts like a formula is neutralised
-    const cell = v => {
-      if (v == null || v === '') return '';
-      if (typeof v === 'object' && v.date) return dmy(v.date);
-      if (typeof v === 'object' && typeof v.money === 'number') return v.money.toFixed(2).replace('.', ',');
-      let t = String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
-      return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-    };
-    const text = '﻿' + [s.head, ...s.rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
+    const text = window.RenglonXlsx.csv([s.head, ...s.rows]);
     T('download', { fid, format: 'csv', broker: result.issuer, software: result.kind });
     download(`${baseName}.csv`, new Blob([text], { type: 'text/csv;charset=utf-8' }));
   });
