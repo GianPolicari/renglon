@@ -347,6 +347,8 @@
   // the card's limits ("Límite de compra 500.000,00", "Disponible para adelantos"), repeated at the top of a page: not a movement
   const CHARGE_RE = /^(intereses?|int\.|punitorios?|cargos?|comisi[oó]n|iva|impuestos?|percep\S*|sellos|seguro)\b/i;
   const LIMIT_RE = /^(l[ií]mites?|disponible)\b/i;
+  // a line that names one of the statement's own dates (its period, closing, due date or issue date)
+  const STATEMENT_DATE_RE = /cierre|vencimiento|\bvto\b|per[ií]odo|emisi[oó]n|fecha (del|de) (resumen|extracto)/i;
   const LEADING_DATE = /^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\s+/;
   function dateOnly(ln) { const d = readDate(ln.tokens); return d && d.used === ln.tokens.length ? d : null; }
 
@@ -366,7 +368,7 @@
 
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
-    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
+    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, keyIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
     const allText = [], fullDates = new Set();
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
@@ -448,6 +450,7 @@
         for (let k = 0; k < ln.tokens.length; k++) {
           const dd = readDate(ln.tokens.slice(k)); if (!dd || !dd.iso) continue;
           if (!refIso) refIso = dd.iso;
+          if (!keyIso && STATEMENT_DATE_RE.test(ln.text)) keyIso = dd.iso;
           fullDates.add(dd.iso);
         }
         if (!cols) {
@@ -643,12 +646,13 @@
     // else the latest date printed anywhere (the period's end), so a quarter from September to November stays in one year
     // the statement's own dates (period, closing, due dates) sit close together; one far from the rest ("Cliente desde 15/03/2015",
     // "Ley 25.065 del 14/12/1998", "Promoción válida hasta 2028") does not: the period ends at the latest date within a year of the
-    // date with the most dates near it (on a tie, the one nearest today)
+    // date with the most dates near it (on a tie, the one nearest the closing date, or the first date on a line that names the
+    // period, closing or due date, or else the first full date printed: never today's date, so the result does not change with the day)
     let maxIso = null;
     if (fullDates.size) {
-      const ds = [...fullDates].sort(), t = ds.map(Date.parse), close = (a, b) => Math.abs(a - b) < 100 * 864e5, now = Date.now();
+      const ds = [...fullDates].sort(), t = ds.map(Date.parse), close = (a, b) => Math.abs(a - b) < 100 * 864e5, at = Date.parse(cierreIso || keyIso || refIso);
       let anchor = 0, most = -1;
-      t.forEach((v, i) => { const n = t.filter(w => close(v, w)).length; if (n > most || (n === most && Math.abs(v - now) < Math.abs(t[anchor] - now))) { most = n; anchor = i; } });
+      t.forEach((v, i) => { const n = t.filter(w => close(v, w)).length; if (n > most || (n === most && Math.abs(v - at) < Math.abs(t[anchor] - at))) { most = n; anchor = i; } });
       ds.forEach((d, i) => { if (Math.abs(t[i] - t[anchor]) < 400 * 864e5) maxIso = d; });
     }
     const ref = latestIso || maxIso || refIso || null;

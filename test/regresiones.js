@@ -96,4 +96,20 @@ function report(name, bad) { if (bad.length) fails++; console.log((bad.length ? 
   if (res.rows[1] && res.rows[1].desc !== 'IMPUESTO DE SELLOS') bad.push('desc ' + res.rows[1].desc);
   report('an undated charge with a box beside it is not read as the box', bad);
 }
+// 5. the year of dates printed as dd/mm does not depend on the day the statement is read
+{
+  const L = [[[40, 'Banco Ejemplo']], [[40, 'Cliente desde'], [120, '15/03/2015']], [[40, 'Vencimiento'], [120, '10/11/2026']],
+    [[40, 'Fecha'], [110, 'Descripción'], ['R:560', 'Monto']], [[110, 'Saldo anterior'], ['R:560', '1.000,00']],
+    [[40, '05/10'], [110, 'COMPRA'], ['R:560', '500,00']], [[40, '06/10'], [110, 'COMPRA 2'], ['R:560', '250,00']],
+    [[110, 'Total a pagar'], ['R:560', '1.750,00']]];
+  const real = Date.now, years = [];
+  for (const now of ['2015-06-01', '2026-12-14', '2031-01-01']) {
+    Date.now = () => Date.parse(now);
+    try { years.push(P.parse(pages(L)).rows.map(r => r.date).join()); } finally { Date.now = real; }
+  }
+  const bad = [];
+  if (new Set(years).size !== 1) bad.push('dates change with the day: ' + years.join(' / '));
+  if (years[0] !== '2026-10-05,2026-10-06') bad.push('dates ' + years[0]);
+  report('dd/mm dates take their year from the statement, not from today', bad);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
