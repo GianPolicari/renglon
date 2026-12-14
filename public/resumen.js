@@ -721,7 +721,7 @@
   const PERC30_RE = /\bperc(?:ep(?:ci[oó]n)?)?\b.*\b30\s?%|\b30\s?%.*\bperc(?:ep(?:ci[oó]n)?)?\b/i;
   const NOT30_RE = /\biva\b|\biibb\b|ingresos\s+brutos|sellos|\bpa[ií]s\b/i;
   const RET_RE = /\bret(?:\.|enci[oó]n|encion)/i;
-  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n|\banul\.|\bbonif|\bajuste\s+a\s+favor|\bcr[eé]d(?:ito)?\.?\s+(?:por\s+)?(?:dev|perc|imp|r\.?\s*g)|\bcr\.\s*r\.?\s*g\b/i;
+  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n|\banul(?:\.|\b)|\bbonif|\bajuste\s+a\s+favor|\bcr[eé]d(?:ito)?\.?\s*(?:por\s+)?(?:dev|perc|imp|r\.?\s*g)|\bcr\.\s*r\.?\s*g\b/i;
   const IVA_DIGITAL_RE = /\bR\.?\s*G\.?\s*4240\b/i;
   const IIBB_RE = /\bIIBB\b|ingresos\s+brutos/i;
   function taxKind(desc) {
@@ -730,7 +730,7 @@
     if (PERC_RE.test(d) && !(RET_RE.test(d) && !/\b(?:5617|4815|5463|5272|5232)\b/.test(d))) return 'ganancias';
     if (PERC30_RE.test(d) && !NOT30_RE.test(d)) return 'ganancias';
     if (IVA_DIGITAL_RE.test(d)) return 'iva4240';
-    if (IIBB_RE.test(d) && /percep/i.test(d)) return 'iibb';
+    if (IIBB_RE.test(d) && /percep|\bperc\b/i.test(d)) return 'iibb';
     return null;
   }
   // amount in pesos charged (+) or given back (-) by a row: card rows carry it in pesos, account rows as a debit or credit

@@ -4,6 +4,7 @@ const cases = [
   ['DB.RG 5617 30% ( 35000,00 )', 'ganancias'], ['DB. RG 5617 30%', 'ganancias'], ['PERCEP. AFIP RG 4815 30%', 'ganancias'],
   ['DB.RG 5463 30%', 'ganancias'], ['DEV.IMP. RG 5617 30%( 8200,00)', 'ganancias'], ['Percepción RG 5617', 'ganancias'],
   ['PERC. A CUENTA DE GANANCIAS', 'ganancias'], ['IVA RG 4240 21%( 20000,00)', 'iva4240'], ['IIBB PERCEP-CABA 2,00%( 20000,00)', 'iibb'],
+  ['PERC.IIBB CABA 2%', 'iibb'], ['IIBB PERC. CABA', 'iibb'], ['RETENCION IIBB', null],
   ['DB IVA $ 21% 30.750,00', null], ['NETFLIX.COM', null], ['IMP. DE SELLOS', null], ['SU PAGO EN PESOS', null],
 ];
 let fails = 0;
@@ -54,5 +55,10 @@ for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0]]) {
   const q = P.percepciones(order.map(i => same[i]));
   const jun = q.months.find(m => m.ym === '2026-06'), oct = q.months.find(m => m.ym === '2026-10');
   if (!jun || !oct || jun.neto !== 3000 || oct.neto !== 0 || q.total.pendiente !== 0) { fails++; console.log('FAIL refund goes to the latest earlier percepción', order.join(), JSON.stringify(q.months)); }
+}
+// refunds printed without a minus: "ANUL PERCEP" with no dot, "CRED.PERC." with no space
+for (const d of ['ANUL PERCEP RG 5617 30%', 'CRED.PERC.RG 5617']) {
+  const q = P.percepciones([{ date: '2026-03-10', desc: 'DB.RG 5617 30%', ars: 4500 }, { date: '2026-04-07', desc: d, ars: 4500 }]).total;
+  if (q.neto !== 0 || q.devoluciones !== -4500) { fails++; console.log('FAIL refund wording', d, JSON.stringify(q)); }
 }
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
