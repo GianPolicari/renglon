@@ -222,7 +222,6 @@
       list('#refs', s.refs, r => r.ref, r => r.n);
       list('#devices', s.devices, r => r.device, r => r.n);
       list('#jserrors', s.jserrors, r => r.error || 'unknown', r => r.n);
-      list('#wants', s.wants || [], r => r.software === 'other' ? 'turbotax (txf, before it existed)' : r.software, r => r.n);
     } catch (e) { if (e.message === 'unauthorized') logout('That key was not accepted.'); }
   }
 

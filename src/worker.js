@@ -330,7 +330,6 @@ async function handleAdmin(request, env, path) {
     const { results } = await db.prepare(`SELECT c.id, c.ts, c.country, c.broker, c.outcome, c.error, c.pages, c.rows, c.sections, c.sections_ok,
         c.flagged, c.ms, c.size_kb, c.ua, c.device, c.software, c.owner, c.bot,
         (SELECT GROUP_CONCAT(DISTINCT d.format) FROM rs_events d WHERE d.type='download' AND d.fid=c.fid AND c.fid IS NOT NULL) AS downloads,
-        (SELECT f.feedback FROM rs_events f WHERE f.type='feedback' AND f.fid=c.fid AND c.fid IS NOT NULL AND f.feedback LIKE 'import%' ORDER BY f.id DESC LIMIT 1) AS feedback,
         (SELECT f.feedback FROM rs_events f WHERE f.type='feedback' AND f.fid=c.fid AND c.fid IS NOT NULL AND f.feedback LIKE 'totals%' ORDER BY f.id DESC LIMIT 1) AS totals_feedback
       FROM rs_events c WHERE c.type='convert' AND c.ts>=? ORDER BY c.id DESC LIMIT 300`).bind(week).all();
     return json({ files: results });
@@ -351,9 +350,8 @@ async function handleAdmin(request, env, path) {
       FROM rs_ext WHERE ts>=? AND sid IS NOT NULL`).bind(week).first();
     const refs = (await db.prepare(`SELECT COALESCE(ref,'unknown') AS ref, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='view' AND ts>=? GROUP BY 1 ORDER BY n DESC LIMIT 12`).bind(week).all()).results;
     const devices = (await db.prepare(`SELECT COALESCE(device,'unknown') AS device, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='view' AND ts>=? GROUP BY 1 ORDER BY n DESC`).bind(week).all()).results;
-    const wants = (await db.prepare(`SELECT software, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='notify' AND ts>=? GROUP BY software ORDER BY n DESC`).bind(Date.now() - 90 * 86400000).all()).results;
     const jserrors = (await db.prepare(`SELECT error, COUNT(*) AS n FROM rs_ext WHERE type='jserror' AND ts>=? GROUP BY error ORDER BY n DESC LIMIT 10`).bind(week).all()).results;
-    return json({ funnel: r, refs, devices, jserrors, wants });
+    return json({ funnel: r, refs, devices, jserrors });
   }
   return json({ error: 'not_found' }, 404);
 }
