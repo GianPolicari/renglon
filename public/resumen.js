@@ -123,9 +123,13 @@
     for (let i = 0; i < out.length; i++) {
       const t = out[i], n = out[i + 1];
       if (n && /^[+\-−]$/.test(t.s) && n.x - t.r < 10) { const v = signedNumber(n.s); if (v != null) { merged.push({ s: fmtAr(t.s === '+' ? v : -v), x: t.x, r: n.r }); i++; continue; } }
-      if (n && /^[-−]?(?:\$|U\$S|US\$|USD)$/.test(t.s) && isAmount(n.s) && n.x - t.r < 14) { merged.push({ s: t.s + ' ' + n.s, x: t.x, r: n.r, cur: /^[-−]?\$$/.test(t.s) ? 'ARS' : 'USD' }); i++; continue; }
+      // (also "u$s", "U$D" and "ARS", written the way the amount reader takes them: "-ARS 100,00" is "-$ 100,00")
+      const cm = n && /^([-−]?)(\$|ARS|U\$S|U\$D|US\$|USD)$/i.exec(t.s);
+      if (cm && isAmount(n.s) && n.x - t.r < 14) { const ars = /^(\$|ars)$/i.test(cm[2]); merged.push({ s: (/^(\$|U\$S|US\$|USD)$/.test(cm[2]) ? t.s : cm[1] + (ars ? '$' : 'U$S')) + ' ' + n.s, x: t.x, r: n.r, cur: ars ? 'ARS' : 'USD', code: /^ars$/i.test(cm[2]) ? 'ARS' : null }); i++; continue; }
       if (n && isAmount(t.s) && /^[-−]$/.test(n.s) && n.x - t.r < 6) { merged.push({ s: t.s + '-', x: t.x, r: n.r }); i++; continue; }
-      merged.push(t);
+      // "US$9,99" or "$1.234,56" written as one word: the prefix says the currency
+      const gl = isAmount(t.s) && /^[-−(]?\s?(\$|U\$S|US\$|USD)/.exec(t.s);
+      merged.push(gl ? Object.assign({}, t, { cur: gl[1] === '$' ? 'ARS' : 'USD' }) : t);
     }
     // "$   3418207,56   U$S   0,00": a currency label with nothing but space before an amount says which currency it is.
     // Only a hint (summary lines use it when the amount is not under a pesos or dollars heading): rows go by their column.
@@ -287,7 +291,7 @@
     if (!hasLocal(cols)) return false;
     if (CURRENCY_CODE.test(t.s) && !row.localCur) { row.localCur = t.s; return true; }
     const right = Math.max(...cols.filter(c => MONEY.has(c.role)).map(c => c.r));
-    if (isAmount(t.s) && row.local == null && t.x > right) { row.local = parseAmount(t.s); return true; }
+    if (isAmount(t.s) && row.local == null && t.x > right) { row.local = parseAmount(t.s); if (t.code && !row.localCur) row.localCur = t.code; return true; }
     return false;
   }
   const CUOTA_RE = /^(?:c\.?|cuota)?\s?(\d{1,2})\/(\d{1,2})$/i;

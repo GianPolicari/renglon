@@ -224,4 +224,15 @@ for (const extra of ['Cliente desde 15/03/2015', 'Ley 25.065 del 14/12/1998', 'P
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `year of dd/mm dates with "${extra}" printed on the statement` + (ok ? '' : ' ' + res.rows.map(r => r.date).join()));
 }
+// one "Monto" column for pesos and dollars, with the currency written other ways: glued ("US$9,99"), "u$s", "U$D", "ARS"/"USD"
+for (const [pre, upre] of [['$', 'US$'], ['$ ', 'u$s '], ['$ ', 'U$D '], ['ARS ', 'USD ']]) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Tarjeta de crédito Ejemplo']], [[40, 'Saldo anterior'], ['R:560', pre + '0,00']], [[40, 'Fecha'], [110, 'Descripción'], ['R:560', 'Monto']],
+    [[40, '03/10/2026'], [110, 'COMPRA SUPERMERCADO'], ['R:560', pre + '1.000,00']], [[40, '05/10/2026'], [110, 'NETFLIX'], ['R:560', upre + '9,99']],
+    [[40, '06/10/2026'], [110, 'DEVOLUCION'], ['R:560', '-' + pre + '100,00']], [[110, 'Total a pagar'], ['R:560', pre + '900,00']]])]);
+  const nf = res.rows.find(r => /NETFLIX/.test(r.desc)), dv = res.rows.find(r => /DEVOLUCION/.test(r.desc));
+  const ok = res.rows.length === 3 && nf && nf.usd === 9.99 && nf.ars == null && dv && dv.ars === -100 && res.check.ars.expected === 900 && res.check.ars.closing === 900;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `currency written "${pre.trim()}" and "${upre.trim()}" in one column`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
