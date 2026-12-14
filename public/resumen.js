@@ -193,6 +193,8 @@
     return out;
   }
   const MONEY = new Set(['debit', 'credit', 'balance', 'amount', 'ars', 'usd']);
+  const BOX_WORD = /^(vencimiento|vto|venc|cierre|minimo|limite|limites|disponible|pagar|anterior|actual)$/;
+  const PROSE_WORD = /^(de|del|la|las|el|los|en|hasta|que|por|para|con|su|sus|se|y|o|a|al)$/;
   // A heading line names a date column and at least one money column. `above`: the line right above, for headings on two lines.
   function readHeader(line, above) {
     if (line.tokens.some(t => isAmount(t.s))) return null;   // a heading has words, not amounts
@@ -228,6 +230,11 @@
     if (!roles.has('date') && money < 2) return null;      // "PESOS DÓLARES" alone is a heading too
     // "SALDO $  SALDO U$S  PAGO MIN.$" with no date: the summary box at the top of a card statement, not a table of movements
     if (!roles.has('date') && roles.has('balance') && (roles.has('ars') || roles.has('usd'))) return null;
+    // "Fecha de vencimiento  Saldo actual  Pago mínimo", "Vencimiento  Pesos  Dólares": the other boxes above the table name due dates,
+    // closings, minimums and limits, and have no description column; their values under them are not a movement
+    if (!roles.has('desc') && tokens.some(t => t.s.split(/\s+/).some(w => BOX_WORD.test(norm(w))))) return null;
+    // "…cancelados en pesos hasta la fecha de vencimiento de dicho resumen.": a sentence of the legal text, not headings
+    if (cells(tokens).some(c => c.toks.length >= 6 && c.toks.filter(t => PROSE_WORD.test(t.s)).length >= 2)) return null;
     cols.others = others; cols.joined = joined;
     // "Saldo en $" or "Débitos $" on a bank account: the "$" names the currency, not a pesos column
     if (roles.has('ars') && !roles.has('usd') && (roles.has('debit') || roles.has('credit') || roles.has('balance'))) return keep(cols.filter(c => c.role !== 'ars'));

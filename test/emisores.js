@@ -85,6 +85,18 @@ function statement(cfg, o = {}) {
   if (o.box === 'grilla') top.push(     // Galicia-style grid: headings in a row, the pesos under them
     [[40, 'SALDO ANTERIOR'], [150, 'PAGOS'], [250, 'CONSUMOS'], [350, 'SALDO ACTUAL'], [460, 'PAGO MINIMO']],
     [['R:110', fmt(s.opA)], ['R:200', fmt(s.opA)], ['R:310', fmt(clA - s.opA + s.opA)], ['R:420', fmt(clA)], ['R:520', '1.000,00']]);
+  if (o.box === 'vencimiento') top.push(   // a box of due date, balance and minimum with "Fecha" in it: not the table of movements
+    [[300, 'FECHA DE VENCIMIENTO'], ['R:480', 'SALDO ACTUAL'], ['R:560', 'PAGO MINIMO']],
+    [[300, '10/11/26'], ['R:480', fmt(clA)], ['R:560', '1.000,00']]);
+  if (o.box === 'cierre') top.push(        // closing date and both balances under "Fecha de cierre  Saldo $  Saldo U$S"
+    [[300, 'Fecha de cierre'], ['R:480', 'Saldo $'], ['R:560', 'Saldo U$S']],
+    [[300, '30/10/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
+  if (o.box === 'pesos-dolares') top.push( // "Vencimiento  Pesos  Dólares" with the amounts to pay under them
+    [[300, 'Vencimiento'], ['R:480', 'Pesos'], ['R:560', 'Dólares']],
+    [[300, '10/11/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
+  if (o.box === 'legal') top.push(         // a sentence of the legal text that names "pesos" and "fecha", then a line with a date and amounts
+    [[40, 'Los consumos en dólares podrán ser cancelados en pesos hasta la fecha de vencimiento de dicho resumen.']],
+    [[40, '10/11/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
   const pages = build(Object.assign({}, cfg, { top }), mv);
   return { pages, expect: { rows, ars: { opening: s.opA, closing: clA }, usd: twoCur ? { opening: s.opU, closing: clU } : null } };
 }
@@ -108,7 +120,7 @@ const profiles = {
     taxes: [['Percepción RG 5617 Ganancias', 24600], ['IVA RG 4240', 4200]], closing: 'Total a pagar' },
 };
 const results = [];
-const BOXES = [{ box: 'recuadro' }, { box: 'recuadro', opU: 0 }, { box: 'recuadro2' }, { box: 'linea' }, { box: 'linea', opU: 0 }, { box: 'dolares-primero' }, { box: 'grilla' }, { box: 'recuadro', opA: 0.5 }, { box: 'linea', opA: 3418207.56, opU: 0 }];
+const BOXES = [{ box: 'recuadro' }, { box: 'recuadro', opU: 0 }, { box: 'recuadro2' }, { box: 'linea' }, { box: 'linea', opU: 0 }, { box: 'dolares-primero' }, { box: 'grilla' }, { box: 'recuadro', opA: 0.5 }, { box: 'linea', opA: 3418207.56, opU: 0 }, { box: 'vencimiento' }, { box: 'cierre' }, { box: 'pesos-dolares' }, { box: 'legal' }];
 for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usdPay: true }, { refundInside: true }, ...BOXES]) {
   const { pages, expect } = statement(cfg, opt);
   let res, err = null;
@@ -162,5 +174,19 @@ for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usd
   const ok = res.check.state === 'mismatch';
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'a statement that does not add up is still flagged');
+}
+// a sentence of the legal text at the foot of page 1 ("…cancelados en pesos hasta la fecha…") is not a heading:
+// page 2, which does not repeat the headings, keeps the columns of the table
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']],
+    [[40, 'Los consumos en dólares podrán ser cancelados en pesos hasta la fecha de vencimiento de dicho resumen.']]]),
+    pg([[[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']], [[40, '07-10-26'], [100, '123458'], [170, 'SUPER'], ['R:480', '250,00']],
+      [[170, 'SALDO ACTUAL'], ['R:480', '750,00'], ['R:560', '15,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'legal text at the foot of a page is not read as headings');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
