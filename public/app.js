@@ -361,8 +361,13 @@
       if (!isSample) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
-      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample,
-        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: baseName })) });
+      const key = [dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|');
+      // banks name every month's file the same ("resumen.pdf"): each statement keeps a name of its own, so a refund is not
+      // taken for one of the same statement and the same percepción in two of them is still noticed
+      let name = baseName;
+      for (let i = 2; [...yearPerc].some(([k, v]) => k !== key && v.name === name); i++) name = `${baseName} (${i})`;
+      yearPerc.set(key, { name, bank: BANKS[result.issuer] || '', p, sample: isSample,
+        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: name })) });
     }
     const now = $('#percNow');
     now.hidden = !has;
