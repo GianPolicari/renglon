@@ -409,6 +409,7 @@
       // a page that repeats the headings: what is printed above them (the bank's letterhead, limits, the page number) is not
       // a movement, nor the rest of the last movement of the page before
       const firstHead = lines.findIndex((l, i) => readHeader(l, lines[i - 1]));
+      const carried = last;
       if (firstHead > 0) { last = null; held = null; }
       if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
@@ -418,7 +419,10 @@
       for (let li = 0; li < lines.length; li++) {
         const ln = lines[li];
         const h = readHeader(ln, lines[li - 1]);
-        if (h) { cols = h; last = null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
+        // the same headings repeated at the top of a new page: undated charges and the rest of a description under them
+        // still go with the last movement of the page before
+        const repeat = h && li === firstHead && pi > 0 && carried && cols && h.map(c => c.role).join() === cols.map(c => c.role).join();
+        if (h) { cols = h; last = repeat ? carried : null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
         // the statement's closing date ("Cierre actual 28-Sep-26", not "Próximo cierre" nor "Cierre anterior"):
         // card taxes are charged on it, and ARCA lists the percepciones with that date
         for (let k = 0; k < ln.tokens.length && !cierreIso; k++) {

@@ -300,4 +300,14 @@ for (const d of [3, -3, 4, -4]) {
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'a box beside the table is not part of the movements');
 }
+// undated charges at the top of a page that repeats the headings (First Data prints taxes without a date)
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const H = [[40, 'FECHA'], [100, 'NRO. CUPON'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']];
+  const res = P.parse([pg([H, [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '05 Oct 26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']]]),
+    pg([[[40, 'Banco Ejemplo - Hoja 2']], H, [[170, 'IMPUESTO DE SELLOS'], ['R:480', '10,00']], [[170, 'INTERESES FINANCIACION'], ['R:480', '20,00']], [[170, 'SALDO ACTUAL'], ['R:480', '1.530,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 3;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'undated charges right under the headings repeated on the next page');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
