@@ -64,8 +64,10 @@ export async function logCrawl(env, request, path) {
 const UA = 'renglon-mentions/1.0 (+https://renglon.com.ar)';
 const decode = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, '&').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const own = u => /renglon\.com\.ar|github\.com\/GianPolicari\/renglon/i.test(u);
+// a source that hangs must not use up the cron's time: every outside request gives up after 15 seconds
+const TIMEOUT_MS = 15000;
 async function getJson(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cf: { cacheTtl: 0 } });
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cf: { cacheTtl: 0 }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!r.ok) throw new Error('http_' + r.status);
   return r.json();
 }
@@ -85,7 +87,7 @@ const SOURCES = {
   google_alerts: async (env) => {
     const feed = await getConfig(env.DB, 'alerts_rss');
     if (!feed) return null;   // not set up
-    const r = await fetch(feed, { headers: { 'User-Agent': UA } });
+    const r = await fetch(feed, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) throw new Error('http_' + r.status);
     const xml = await r.text();
     const out = [];
@@ -133,6 +135,7 @@ export async function pingIndexNow(env, force = false) {
   const r = await fetch('https://api.indexnow.org/indexnow', {
     method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ host: 'renglon.com.ar', key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList: urls }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const status = { ts: Date.now(), http: r.status, urls: urls.length };
   await setConfig(db, 'indexnow_status', JSON.stringify(status));

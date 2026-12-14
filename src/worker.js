@@ -53,6 +53,7 @@ const LAYOUT_SCHEMA = `CREATE TABLE IF NOT EXISTS rs_layouts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, country TEXT, broker TEXT, outcome TEXT, pages INTEGER, version TEXT, layout TEXT NOT NULL
 )`;
 const MAX_LAYOUT = 16384;
+const LAYOUT_CHARS = /^[\x20-\x7E\n–—áéíóúüñÁÉÍÓÚÜÑº°ª]*$/;
 const DAILY_LAYOUT_CAP = 300;
 
 const EXT_VIEW = 'CREATE VIEW rs_ext AS SELECT * FROM rs_events WHERE COALESCE(owner, 0) = 0 AND bot IS NULL';
@@ -91,6 +92,38 @@ const PAGE_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
+
+// The page's own origin only. A missing, opaque ("null") or malformed Origin is refused, never an exception.
+function sameOrigin(request) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+}
+
+// Reads at most max bytes of the body: a request without Content-Length (chunked) cannot make the worker buffer more.
+// Returns null when the body is larger.
+async function readCapped(request, max) {
+  if (Number(request.headers.get('Content-Length') || 0) > max) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { try { await reader.cancel(); } catch {} return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size); let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
+// Only the public site stores anything. Without PROD_HOSTS configured nothing is stored (fail closed), so a copy
+// deployed with a missing variable can never write to the real statistics.
+function isProdHost(request, env) {
+  return hostList(env.PROD_HOSTS).includes(new URL(request.url).hostname.toLowerCase());
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...SECURITY_HEADERS } });
@@ -139,12 +172,9 @@ function safeEqual(a, b) {
 async function handleEvent(request, env) {
   if (request.method !== 'POST') return json({ error: 'method' }, 405);
   // same-origin only: the page itself is the only legitimate sender
-  const origin = request.headers.get('Origin');
-  const host = new URL(request.url).host;
-  if (!origin || new URL(origin).host !== host) return json({ error: 'origin' }, 403);
+  if (!sameOrigin(request)) return json({ error: 'origin' }, 403);
   if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) return json({ error: 'type' }, 415);
-  const len = Number(request.headers.get('Content-Length') || 0);
-  if (len > MAX_BODY) return json({ error: 'size' }, 413);
+  if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'size' }, 413);
 
   // per-IP rate limit (the IP is used only here, in memory, never stored)
   if (env.EVENT_LIMIT) {
@@ -153,8 +183,8 @@ async function handleEvent(request, env) {
     if (!success) return json({ error: 'rate' }, 429);
   }
 
-  const text = await request.text();
-  if (text.length > MAX_BODY) return json({ error: 'size' }, 413);
+  const text = await readCapped(request, MAX_BODY);
+  if (text == null) return json({ error: 'size' }, 413);
   let e;
   try { e = JSON.parse(text); } catch { return json({ error: 'json' }, 400); }
   if (!e || typeof e !== 'object' || Array.isArray(e)) return json({ error: 'shape' }, 400);
@@ -164,8 +194,7 @@ async function handleEvent(request, env) {
   const db = env.DB;
   if (!db) return json({ ok: true, stored: false });
   // test/preview copies (other hostnames) never write to the real statistics
-  const prodHosts = String(env.PROD_HOSTS || '').split(',').map(h => h.trim()).filter(Boolean);
-  if (prodHosts.length && !prodHosts.includes(host)) return json({ ok: true, stored: false, reason: 'preview' });
+  if (!isProdHost(request, env)) return json({ ok: true, stored: false, reason: 'preview' });
   await ensureSchema(db);
 
   const dayStart = Math.floor(Date.now() / 86400000) * 86400000;
@@ -216,24 +245,23 @@ async function handleEvent(request, env) {
 // Layout of an unrecognized statement (headings with digits masked + value positions). See app.js buildLayout().
 async function handleLayout(request, env) {
   if (request.method !== 'POST') return json({ error: 'method' }, 405);
-  const origin = request.headers.get('Origin');
-  if (!origin || new URL(origin).host !== new URL(request.url).host) return json({ error: 'origin' }, 403);
+  if (!sameOrigin(request)) return json({ error: 'origin' }, 403);
   if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) return json({ error: 'type' }, 415);
   if (Number(request.headers.get('Content-Length') || 0) > MAX_LAYOUT + 1024) return json({ error: 'size' }, 413);
   if (env.EVENT_LIMIT) {
     const { success } = await env.EVENT_LIMIT.limit({ key: 'layout:' + (request.headers.get('CF-Connecting-IP') || 'unknown') });
     if (!success) return json({ error: 'rate' }, 429);
   }
-  const text = await request.text();
-  if (text.length > MAX_LAYOUT + 1024) return json({ error: 'size' }, 413);
+  const text = await readCapped(request, MAX_LAYOUT + 1024);
+  if (text == null) return json({ error: 'size' }, 413);
   let e; try { e = JSON.parse(text); } catch { return json({ error: 'json' }, 400); }
   const layout = e && typeof e.layout === 'string' ? e.layout : '';
-  // only the characters buildLayout() can produce; anything else is rejected outright
-  if (!layout || layout.length > MAX_LAYOUT || !/^[\x20-\x7E\n–—]*$/.test(layout)) return json({ error: 'layout' }, 400);
-  if (/\d{2,}/.test(layout.replace(/@\d+/g, '').replace(/--- page \d+/g, '').replace(/9+/g, ''))) return json({ error: 'digits' }, 400);
+  // only the characters buildLayout() can produce (the heading words it keeps carry Spanish accents: Descripción,
+  // Débito, Nº); anything else is rejected outright
+  if (!layout || layout.length > MAX_LAYOUT || !LAYOUT_CHARS.test(layout)) return json({ error: 'layout' }, 400);
+  if (/\d{2,}/.test(layout.replace(/@-?\d+/g, '').replace(/--- page \d+/g, '').replace(/9+/g, ''))) return json({ error: 'digits' }, 400);
   const db = env.DB; if (!db) return json({ ok: true, stored: false });
-  const prodHosts = String(env.PROD_HOSTS || '').split(',').map(h => h.trim()).filter(Boolean);
-  if (prodHosts.length && !prodHosts.includes(new URL(request.url).host)) return json({ ok: true, stored: false, reason: 'preview' });
+  if (!isProdHost(request, env)) return json({ ok: true, stored: false, reason: 'preview' });
   await ensureSchema(db);
   const dayStart = Math.floor(Date.now() / 86400000) * 86400000;
   const { n } = await db.prepare('SELECT COUNT(*) AS n FROM rs_layouts WHERE ts >= ?').bind(dayStart).first();
@@ -258,12 +286,14 @@ async function handleAdmin(request, env, path) {
   if (!token || !safeEqual(token, env.ADMIN_TOKEN)) return json({ error: 'unauthorized' }, 401);
   const db = env.DB;
   if (!db) return json({ error: 'no_database' }, 503);
+  // the few admin actions that write go only through the admin host, never through the test copy or the public site
+  if (request.method === 'POST' && env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() !== String(env.ADMIN_HOST).toLowerCase()) return json({ error: 'host' }, 403);
   await ensureSchema(db);
 
   if (request.method === 'POST') {
     if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) return json({ error: 'type' }, 415);
-    const text = await request.text();
-    if (text.length > 2048) return json({ error: 'size' }, 413);
+    const text = await readCapped(request, 2048);
+    if (text == null) return json({ error: 'size' }, 413);
     let body; try { body = JSON.parse(text); } catch { return json({ error: 'json' }, 400); }
     const out = await adminVisibilityPost(db, env, path, body && typeof body === 'object' ? body : {});
     return out ? json(out, out.error ? 400 : 200) : json({ error: 'not_found' }, 404);
@@ -375,7 +405,10 @@ async function handlePage(request, env, url) {
 export default {
   // once a day (wrangler.jsonc triggers): look for mentions of the site and tell search engines about changed pages
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(Promise.allSettled([scanMentions(env), pingIndexNow(env)]));
+    // a failure of one job does not stop the other; both are logged (Workers Observability)
+    ctx.waitUntil(Promise.allSettled([scanMentions(env), pingIndexNow(env)]).then(rs => rs.forEach((r, i) => {
+      if (r.status === 'rejected') console.log('cron', i ? 'indexnow' : 'mentions', String((r.reason && r.reason.message) || r.reason).slice(0, 200));
+    })));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
