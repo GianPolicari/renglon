@@ -245,4 +245,13 @@ for (const [pre, upre] of [['$', 'US$'], ['$ ', 'u$s '], ['$ ', 'U$D '], ['ARS '
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'balances in dollars and pesos on their own lines above the table, and a credit written 1.000,00CR');
 }
+// a description on two lines, the amount on the first one, with the voucher column left of the description (Prisma Visa)
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '07-10-26'], [100, '123458'], [170, 'SUPERMERCADO EJEMPLO'], ['R:480', '250,00']], [[170, 'SUCURSAL CENTRO']], [[40, '08-10-26'], [100, '123459'], [170, 'FARMACIA'], ['R:480', '100,00']]])]);
+  const ok = res.rows.length === 2 && res.rows[0].desc === 'SUPERMERCADO EJEMPLO SUCURSAL CENTRO' && res.rows[1].desc === 'FARMACIA';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'second line of a description, with the voucher column left of it');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

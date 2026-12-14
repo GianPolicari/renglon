@@ -589,7 +589,7 @@
       function setDescBounds() {
         const dc = cols.find(c => c.role === 'desc');
         const dateC = cols.find(c => c.role === 'date');
-        const firstMoney = cols.filter(c => MONEY.has(c.role) || c.role === 'ref' || c.role === 'cuota').map(c => c.x).filter(x => !dateC || x > dateC.r).sort((a, b) => a - b)[0];
+        const firstMoney = cols.filter(c => MONEY.has(c.role) || c.role === 'ref' || c.role === 'cuota').map(c => c.x).filter(x => x > (dc ? dc.x : dateC ? dateC.r : -Infinity)).sort((a, b) => a - b)[0];   // (a voucher column left of the description does not end it)
         descLeft = dc ? dc.x : (dateC ? dateC.r : null);
         descRight = firstMoney != null ? firstMoney : (dc ? dc.r + 200 : null);
       }
