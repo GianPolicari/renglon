@@ -348,8 +348,8 @@
 
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
-    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
-    const allText = [];
+    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
+    const allText = [], fullDates = new Set();
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
     const sections = [{ title: '', summary: {}, rows: 0 }];
@@ -417,7 +417,7 @@
         for (let k = 0; k < ln.tokens.length; k++) {
           const dd = readDate(ln.tokens.slice(k)); if (!dd || !dd.iso) continue;
           if (!refIso) refIso = dd.iso;
-          if ((!maxIso || dd.iso > maxIso) && Date.parse(dd.iso) - Date.parse(refIso) < 400 * 864e5) maxIso = dd.iso;
+          fullDates.add(dd.iso);
         }
         if (!cols) {
           const sk = summaryKind(ln.text), am = ln.tokens.filter(t => isAmount(t.s));
@@ -591,6 +591,16 @@
 
     // dates printed without a year take it from the latest full date on the statement: a movement's if any has one,
     // else the latest date printed anywhere (the period's end), so a quarter from September to November stays in one year
+    // the statement's own dates (period, closing, due dates) sit close together; one far from the rest ("Cliente desde 15/03/2015",
+    // "Ley 25.065 del 14/12/1998", "Promoción válida hasta 2028") does not: the period ends at the latest date within a year of the
+    // date with the most dates near it (on a tie, the one nearest today)
+    let maxIso = null;
+    if (fullDates.size) {
+      const ds = [...fullDates].sort(), t = ds.map(Date.parse), close = (a, b) => Math.abs(a - b) < 100 * 864e5, now = Date.now();
+      let anchor = 0, most = -1;
+      t.forEach((v, i) => { const n = t.filter(w => close(v, w)).length; if (n > most || (n === most && Math.abs(v - now) < Math.abs(t[anchor] - now))) { most = n; anchor = i; } });
+      ds.forEach((d, i) => { if (Math.abs(t[i] - t[anchor]) < 400 * 864e5) maxIso = d; });
+    }
     const ref = latestIso || maxIso || refIso || null;
     for (const r of rows) {
       if (r.date || !r.partial) continue;

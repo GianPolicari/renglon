@@ -213,4 +213,15 @@ for (const carry of ['SALDO A TRANSPORTAR', 'Saldo transportado', 'Pasan a hoja 
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'previous and current balance lines with a date');
 }
+// dates without a year (dd/mm) take it from the statement's own dates, not from an old date printed first
+// ("Cliente desde 15/03/2015", "Ley 25.065 del 14/12/1998") nor from a far one ("Promoción válida hasta 30/06/2029")
+for (const extra of ['Cliente desde 15/03/2015', 'Ley 25.065 del 14/12/1998', 'Promoción válida hasta el 30/06/2029']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Mercado Pago - tarjeta de crédito']], [[40, extra]], [[40, 'Cierre 05/01/2027']], [[40, 'Saldo anterior'], ['R:560', '$ 0,00']],
+    [[40, 'Fecha'], [110, 'Descripción'], ['R:560', 'Monto']], [[40, '28/12'], [110, 'COMPRA SUPERMERCADO'], ['R:560', '$ 1.000,00']], [[40, '03/01'], [110, 'COMPRA FARMACIA'], ['R:560', '$ 500,00']],
+    [[110, 'Total a pagar'], ['R:560', '$ 1.500,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.map(r => r.date).join() === '2026-12-28,2027-01-03';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `year of dd/mm dates with "${extra}" printed on the statement` + (ok ? '' : ' ' + res.rows.map(r => r.date).join()));
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
