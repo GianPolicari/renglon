@@ -94,6 +94,14 @@
       const ln = lines.length ? lines[lines.length - 1] : null;
       if (ln && Math.abs(ln.y - it.y) <= 2.5) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
     }
+    // amounts drawn a few points off their row's baseline (in a larger font, or centred in their cell): when a line of nothing but
+    // amounts is that close to another and none of their words sit over each other, they are one row
+    const over = (a, b) => a.items.some(p => b.items.some(q => p.x < q.x + (q.w || q.str.length * 4.5) - 1 && q.x < p.x + (p.w || p.str.length * 4.5) - 1));
+    const numbers = ln => ln.items.every(i => i.str.trim().split(/\s+/).every(w => isAmount(w) || /^[-−+]?(?:\$|U\$S|US\$|USD)$|^[-−+]$|^CR$/i.test(w)));
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const a = lines[i], b = lines[i + 1];
+      if (a.y - b.y <= 4.5 && (numbers(a) || numbers(b)) && !over(a, b)) { a.items.push(...b.items); if (b.items.length > a.items.length - b.items.length) a.y = b.y; lines.splice(i + 1, 1); i--; }
+    }
     for (const ln of lines) {
       ln.items.sort((p, q) => p.x - q.x);
       ln.tokens = words(ln.items);

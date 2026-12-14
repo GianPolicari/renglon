@@ -276,4 +276,17 @@ for (const t of ['INTERESES S/SALDO ANTERIOR', 'COMISION SALDO TOTAL ADEUDADO', 
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `charge "${t}" read as a movement`);
 }
+// amounts drawn 3 or 4 points above or below their row's baseline (a larger font, or centred in the cell)
+for (const d of [3, -3, 4, -4]) {
+  const out = []; let y = 800;
+  for (const ln of [[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00', d], ['R:560', '0,00', d]], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00', d]],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA 2'], ['R:480', '250,00', d]], [[170, 'SALDO ACTUAL'], ['R:480', '1.750,00', d], ['R:560', '0,00', d]]]) {
+    for (const [x, s, dy] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y: y + (dy || 0), w } : { str: s, x, y: y + (dy || 0), w }); } y -= 14;
+  }
+  const res = P.parse([out]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `amounts ${d} points off the row's baseline`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
