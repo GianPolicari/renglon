@@ -254,4 +254,16 @@ for (const [pre, upre] of [['$', 'US$'], ['$ ', 'u$s '], ['$ ', 'U$D '], ['ARS '
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'second line of a description, with the voucher column left of it');
 }
+// one "Total consumos" per cardholder and then the total of the period: the last one is their sum, not one more
+for (const grand of ['TOTAL CONSUMOS DEL PERIODO', 'SUBTOTAL']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA TITULAR'], ['R:480', '500,00']], [[170, 'TARJETA 1111 Total Consumos de TITULAR EJEMPLO'], ['R:480', '500,00'], ['R:560', '0,00']],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA ADICIONAL'], ['R:480', '300,00']], [[170, 'TARJETA 2222 Total Consumos de ADICIONAL EJEMPLO'], ['R:480', '300,00'], ['R:560', '0,00']],
+    [[170, grand], ['R:480', '800,00'], ['R:560', '0,00']], [[40, '30-10-26'], [170, 'IMPUESTO DE SELLOS'], ['R:480', '10,00']], [[170, 'SALDO ACTUAL'], ['R:480', '810,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.check.ars.subtotal === 800 && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `two cardholders' totals and "${grand}" of both`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

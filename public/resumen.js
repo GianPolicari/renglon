@@ -364,7 +364,7 @@
     // every opening and closing balance printed on the statement, per currency (a box at the top and the table may both print it)
     const printed = { ars: { opening: [], closing: [] }, usd: { opening: [], closing: [] } };
     const seen = (cur, k, v) => { if (v != null && !printed[cur][k].some(x => near(x, v))) printed[cur][k].push(v); };
-    const balAt = {};   // the first "Saldo al <date>" read above the table, per currency
+    const balAt = {}, subCount = {};   // the first "Saldo al <date>" read above the table, per currency
     function running() {
       let bal = sec.summary.opening != null ? sec.summary.opening : null;
       for (const r of rows) {
@@ -473,8 +473,12 @@
             const cur = hint === 'USD' || (c && c.role === 'usd') ? 'usd' : 'ars';
             if (kind === 'opening' || kind === 'closing') seen(cur, kind, parseAmount(t.s));
             // several cardholders: one "Total consumos" each, and they add up
-            if (kind === 'subtotal') summary[cur].subtotal = r2((summary[cur].subtotal || 0) + parseAmount(t.s));
-            else if (summary[cur][kind] == null) summary[cur][kind] = parseAmount(t.s);
+            // (and a "Total consumos del período" after two or more of them that is their sum: the total of those, not one more)
+            if (kind === 'subtotal') {
+              const v = parseAmount(t.s);
+              if ((subCount[cur] || 0) >= 2 && near(v, summary[cur].subtotal)) continue;
+              summary[cur].subtotal = r2((summary[cur].subtotal || 0) + v); subCount[cur] = (subCount[cur] || 0) + 1;
+            } else if (summary[cur][kind] == null) summary[cur][kind] = parseAmount(t.s);
             // bank accounts: the balance column of opening and closing lines
             if (!c || (c.role !== 'balance' && !(kind === 'total_debits' || kind === 'total_credits'))) continue;
             const v = parseAmount(t.s);
