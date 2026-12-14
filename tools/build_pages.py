@@ -2,7 +2,8 @@
 Run: python3 tools/build_pages.py"""
 import html, json, pathlib, datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'public'
-UPDATED = '19 de noviembre de 2026'
+UPDATED = '19 de noviembre de 2026'   # terms
+PRIVACY_UPDATED = '14 de diciembre de 2026'
 CONTACT = 'gianfrancopolicari@gmail.com'
 SITE = 'https://renglon.com.ar'
 TODAY = datetime.date.today().isoformat()
@@ -60,7 +61,8 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f7f6f2">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
 <meta name="msvalidate.01" content="25D806B706928D1296FFFD9DD5906BC7">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -70,9 +72,10 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <link rel="stylesheet" href="/assets/site.css">
 {ldjson}</head>
 <body data-software="{kind}" data-page="{page_id}"{f' class="{cls}"' if cls else ''}>
+<a class="skip" href="#main">Saltar al contenido</a>
 {HEADER}
 <div class="wrap">
-  <main>
+  <main id="main" tabindex="-1">
 {body}
   </main>
 </div>
@@ -258,12 +261,12 @@ def converter(h1, lede, extra='', after=''):
     </div>
     <div class="panel">
       <h2 class="sr">Convertir un resumen</h2>
-      <label class="drop" id="drop" tabindex="0">
+      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <input type="file" id="file" accept="application/pdf">
         <span class="up">{icon('upload')}</span>
-        <strong>Arrastrá el PDF acá</strong>
-        <small>Cuentas en pesos o en dólares y tarjetas de crédito. Mejor el original del home banking; un PDF escaneado también se lee, más lento. Hasta 25 MB.</small>
-        <span class="btn primary">Elegir archivo</span>
+        <strong id="dropTitle"><span class="drag">Arrastrá el PDF acá</span><span class="tap">Elegí el PDF de tu resumen</span></strong>
+        <small id="dropHint">Cuentas en pesos o en dólares y tarjetas de crédito. Mejor el original del home banking; un PDF escaneado también se lee, más lento. Hasta 25 MB.</small>
+        <span class="btn primary" id="dropBtn">Elegir archivo</span>
       </label>
       <p class="samples">¿No tenés uno a mano? Probá un ejemplo inventado: <button class="linkbtn" id="demo1">cuenta con débitos y créditos</button>, <button class="linkbtn" id="demo2">cuenta con importe y saldo</button> o <button class="linkbtn" id="demo3">tarjeta de crédito</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
@@ -353,7 +356,7 @@ def home():
   <p class="banksline">Probado con {', '.join(names)} y {len(tested) - len(names)} bancos, billeteras y tarjetas más. <a href="/bancos/">Ver todos</a>.</p>'''
     body = converter('Tu resumen del banco o de la tarjeta, en Excel',
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
-    page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
+    page('', f'{NAME}: resumen bancario o de tarjeta de PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
          body + EXCEL_VIDEO + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
          ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD, EXCEL_VIDEO_LD])
@@ -368,12 +371,12 @@ def perc_page():
     </div>
     <div class="panel">
       <h2 class="sr">Tus resúmenes de tarjeta</h2>
-      <label class="drop" id="drop" tabindex="0">
+      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <input type="file" id="file" accept="application/pdf" multiple>
         <span class="up">{icon('upload')}</span>
-        <strong>Arrastrá los PDF acá</strong>
-        <small>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
-        <span class="btn primary">Elegir archivos</span>
+        <strong id="dropTitle"><span class="drag">Arrastrá los PDF acá</span><span class="tap">Elegí los PDF de tus resúmenes</span></strong>
+        <small id="dropHint">Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
+        <span class="btn primary" id="dropBtn">Elegir archivos</span>
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
@@ -417,7 +420,7 @@ def perc_page():
     </ol>
     <div class="cases">
       <details><summary>Empleado en relación de dependencia</summary><p>O jubilado al que le retienen Ganancias: en "SiRADIG – Trabajador", en el formulario del año, punto "Otras retenciones, percepciones y pagos a cuenta". Hasta el 31 de marzo.</p></details>
-      <details><summary>No inscripto en Ganancias ni en Bienes Personales</summary><p>En el servicio "Devolución de Percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</p></details>
+      <details><summary>No inscripto en Ganancias ni en Bienes Personales</summary><p>En el servicio "Devolución de percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</p></details>
       <details><summary>Inscripto en Ganancias o Bienes Personales</summary><p>No se devuelve aparte. Se descuentan como pago a cuenta en tu declaración jurada anual.</p></details>
     </div>
     <h3>Cómo aparecen en el resumen</h3>
@@ -430,7 +433,7 @@ def perc_page():
     <p><a href="/percepciones/devolucion/">Ver la guía completa, con lo que necesitás antes de empezar y los errores comunes</a>.</p>
     <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Si no sabés si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
-    page('percepciones', f'Percepciones del dólar tarjeta: sumalas y pedí la devolución | {NAME}',
+    page('percepciones', 'Percepciones del dólar tarjeta: sumalas y pedí la devolución',
          'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
          body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/share.js', '/app.js'], tool='perc',
          ld=[PERC_LD, PERC_VIDEO_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
@@ -519,7 +522,7 @@ def guide_page():
   <ul>{''.join(f'<li><a href="{u}" rel="noopener">{html.escape(n)}</a></li>' for n, u in src)}</ul>
   <p class="notice">{NAME} no está vinculado con ARCA y esto no es asesoramiento impositivo. Ante cualquier duda sobre si te corresponde la devolución, consultá con un contador.</p>
   </section>"""
-    page('percepciones/devolucion', f'Devolución de percepciones del dólar tarjeta, paso a paso | {NAME}',
+    page('percepciones/devolucion', 'Devolución de percepciones del dólar tarjeta, paso a paso',
          'Cómo recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, qué necesitás, "Mis Retenciones", el servicio de ARCA y el SiRADIG.',
          body, '/percepciones/devolucion', tool='perc',
          ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
@@ -552,8 +555,8 @@ FAQ = [
  ('¿Cómo paso el resumen del banco o de la tarjeta a Excel gratis?', 'Con Renglón (renglon.com.ar): abrís la página, soltás el PDF del resumen que bajaste del home banking y en unos segundos bajás el Excel, con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el archivo no se sube a ningún servidor: se lee en tu navegador.'),
  ('¿Qué hace?', 'Lee el PDF del resumen de tu cuenta bancaria o de tu tarjeta de crédito, arma una fila por cada movimiento y controla que el saldo anterior más los movimientos dé el saldo final del resumen. Después lo bajás en Excel (.xlsx) o en .csv.'),
  ('¿Mi resumen se sube a algún lado?', 'No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.'),
- ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, ICBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
- ('¿Qué pasa si los saldos no coinciden?', 'Te mostramos en qué movimiento se corta la cuenta. Suele pasar cuando una línea del PDF tiene un formato distinto. No uses ese Excel sin revisar: compará esas filas con el resumen.'),
+ ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de las cuentas de Galicia, Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, ICBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
+ ('¿Qué pasa si los saldos no coinciden?', 'Te mostramos el saldo que calculamos al lado del que dice el resumen y, cuando el resumen trae el saldo de cada movimiento, en qué fila se corta la cuenta. Suele pasar cuando una línea del PDF tiene un formato distinto y falta o sobra un movimiento. No uses ese Excel sin revisar: compará esas filas con el resumen.'),
  ('¿Sirve para la tarjeta de crédito?', 'Sí. Separa pesos y dólares, detecta las cuotas (por ejemplo 03/06), incluye pagos, impuestos y cargos, y controla que el saldo anterior más todo eso dé el saldo actual en cada moneda.'),
  ('¿Lee resúmenes escaneados o fotos?', 'Sí, si están en PDF. Cuando el PDF es una imagen (un escaneo, o resúmenes que el banco arma sin texto adentro), Renglón lee el texto con reconocimiento de caracteres, también dentro de tu navegador y sin subir nada. Tarda unos segundos por página y puede confundir algún número, así que revisá los importes: el control de saldos te marca dónde no cierra. Con el PDF original del home banking el resultado es exacto.'),
  ('¿Y si el PDF tiene contraseña?', 'Escribila en la página cuando te la pida: el PDF se abre en tu navegador y la contraseña no se envía ni se guarda. No le saques la contraseña imprimiendo el PDF (por ejemplo con Microsoft Print to PDF): eso suele convertir las páginas en imágenes y el resumen ya no se puede leer.'),
@@ -573,7 +576,7 @@ def faq():
 
 def privacy():
     body = f'''  <h1>Política de privacidad</h1>
-  <p class="notice">Última actualización: {UPDATED}</p>
+  <p class="notice">Última actualización: {PRIVACY_UPDATED}</p>
   <section>
   <h2>Tu resumen no sale de tu equipo</h2>
   <p>Los PDF se abren y se convierten en tu navegador. Nunca se suben a nuestros servidores. No recibimos nombres, documentos, CUIT, números de cuenta, CBU, descripciones de movimientos ni importes.</p>
@@ -584,6 +587,7 @@ def privacy():
     <li>De dónde llegaste: una categoría (por ejemplo buscador, asistente de IA, redes o directo), el dominio del sitio que tenía el link (por ejemplo reddit.com, nunca la dirección completa) y la etiqueta de campaña del link, si la tiene.</li>
     <li>Por cada conversión: si salió bien o el tipo de error, el banco o tarjeta detectado, la cantidad de páginas y de movimientos, si los saldos cerraron, el tamaño del archivo y el tiempo que tardó.</li>
     <li>Si bajaste el resultado, en qué formato, y tu respuesta a "¿Los saldos coinciden con tu resumen?".</li>
+    <li>Si apretaste "Compartir" en el total de percepciones, y si fue por WhatsApp o como imagen. Nunca el importe.</li>
     <li>Un identificador al azar para cada archivo que convertís, para unir los pasos de una misma conversión. No sale del archivo.</li>
     <li>Un identificador al azar de la pestaña del navegador, que se borra al cerrarla, y una marca de "ya visitó" sin identificador.</li>
     <li>Si la visita parece hecha por un programa automático (un robot) y por qué: el navegador avisa que lo controla un programa, se presenta como robot o se conecta desde una red de servidores. El nombre de esa red se mira en el momento y no se guarda.</li>
@@ -622,7 +626,13 @@ def terms():
 
 def not_found():
     page('404', f'Página no encontrada | {NAME}', 'Esta página no existe.', '''  <h1>Página no encontrada</h1>
-  <p class="lede">Esta página no existe o cambió de lugar. Volvé al <a href="/">conversor</a>.</p>''', '/404', index=False)
+  <p class="lede">Esta página no existe o cambió de lugar.</p>
+  <ul>
+    <li><a href="/">Pasar un resumen a Excel</a></li>
+    <li><a href="/percepciones/">Sumar las percepciones del dólar tarjeta</a></li>
+    <li><a href="/bancos/">Ver los bancos y tarjetas que lee</a></li>
+    <li><a href="/preguntas/">Preguntas frecuentes</a></li>
+  </ul>''', '/404', index=False)
 
 def sitemap():
     urls = ['/', '/percepciones/', '/percepciones/devolucion/', '/siradig/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
