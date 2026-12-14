@@ -318,7 +318,9 @@
   // ---- main ----------------------------------------------------------------------------------
   // pages: array of pdf.js text item arrays. Returns { kind, rows, summary, check, warnings, issuer }.
   // page-break carry-over lines ("Transporte", "Van", "Vienen") repeat a balance; they are not movements
-  const CARRY_RE = /^(transporte|saldo transporte|a transportar|de transporte|van|vienen|saldo que pasa|saldo que viene)\b/i;
+  const CARRY_RE = /^(transporte|saldo transporte|saldo a transportar|saldo transportado|transportado|a transportar|de transporte|van|vienen|pasan|saldo que pasa|saldo que viene|(sub)?total (de (la )?)?(hoja|p[aá]gina))\b/i;
+  // the card's limits ("Límite de compra 500.000,00", "Disponible para adelantos"), repeated at the top of a page: not a movement
+  const LIMIT_RE = /^(l[ií]mites?|disponible)\b/i;
   const LEADING_DATE = /^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\s+/;
   function dateOnly(ln) { const d = readDate(ln.tokens); return d && d.used === ln.tokens.length ? d : null; }
 
@@ -380,6 +382,10 @@
       // each table keeps its own columns when it goes on over the next page
       if (slot != null) { if (slotCols[slot]) cols = slotCols[slot]; last = null; held = null; }
       const lines = toLines(items);
+      // a page that repeats the headings: what is printed above them (the bank's letterhead, limits, the page number) is not
+      // a movement, nor the rest of the last movement of the page before
+      const firstHead = lines.findIndex((l, i) => readHeader(l, lines[i - 1]));
+      if (firstHead > 0) { last = null; held = null; }
       if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
       let descLeft = null, descRight = null;
@@ -515,6 +521,7 @@
           continue;
         }
         if (!amounts.length && ln.text.length < 120) lastPlain = ln.text;
+        if (li < firstHead || LIMIT_RE.test(ln.text)) continue;
         // the date printed on its own line, centred on a two-line movement (Santander and others)
         let nd = null;
         for (const j of [li + 1, li - 1]) { const o = lines[j]; if (o && Math.abs(o.y - ln.y) <= 10 && dateOnly(o)) { nd = dateOnly(o); break; } }

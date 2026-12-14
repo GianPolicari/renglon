@@ -189,4 +189,18 @@ for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usd
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'legal text at the foot of a page is not read as headings');
 }
+// a page that repeats the bank's letterhead (with the card's limits) above the headings, and page-break carry lines
+// worded in other ways: neither is a movement
+for (const carry of ['SALDO A TRANSPORTAR', 'Saldo transportado', 'Pasan a hoja siguiente', 'Total hoja', 'SUBTOTAL HOJA']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const H = [[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']];
+  const res = P.parse([pg([H, [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[170, carry], ['R:480', '500,00'], ['R:560', '10,00']]]),
+    pg([[[40, 'Banco Ejemplo S.A.']], [[300, 'Límite de compra'], ['R:480', '500.000,00']], [[300, 'Límite de financiación'], ['R:480', '250.000,00']], H,
+      [[170, carry], ['R:480', '500,00'], ['R:560', '10,00']], [[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']], [[40, '07-10-26'], [100, '123458'], [170, 'SUPER'], ['R:480', '250,00']],
+      [[170, 'SALDO ACTUAL'], ['R:480', '750,00'], ['R:560', '15,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `letterhead with limits above the headings of page 2, and "${carry}"`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
