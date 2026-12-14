@@ -410,5 +410,17 @@
   "closing": 152867.05,
   "first": "2026-09-01",
   "last": "2026-11-21"
+ },
+ "tarjeta_ciudad": {
+  "rows": 9,
+  "card": true,
+  "ars": {
+   "opening": 1532870.15,
+   "closing": 838426.6
+  },
+  "usd": {
+   "opening": 0.0,
+   "closing": 0.0
+  }
  }
 }

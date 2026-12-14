@@ -35,7 +35,7 @@ const p2 = n => String(n).padStart(2, '0');
 // one statement: closing Oct 30 2026 unless cfg.close
 function scenario(o = {}) {
   const m = o.m || 10, y = o.y || 2026;
-  const opA = 150000, opU = 12.5;
+  const opA = o.opA != null ? o.opA : 150000, opU = o.opU != null ? o.opU : 12.5;
   const buys = [[3, '123456', 'SUPERMERCADO EJEMPLO', 45210.33], [7, '234567', 'FARMACIA EJEMPLO', 8120.5, '01/03'], [12, '345678', 'COMBUSTIBLE EJEMPLO', 30500], [18, '456789', 'LIBRERIA EJEMPLO', 1999.99, '02/06']];
   const ubuys = [[9, '567890', 'NETFLIX.COM', 15.99], [21, '678901', 'AIRBNB * HMXXXX', 230.4]];
   const taxes = o.taxes || o.cfgTaxes || [['DB.RG 5617 30% ( 82000,00 )', 24600], ['IVA RG 4240 21%( 20000,00)', 4200], ['IIBB PERCEP-CABA 2,00%( 20000,00)', 400], ['IMPUESTO DE SELLOS', 1830.12]];
@@ -64,6 +64,27 @@ function statement(cfg, o = {}) {
   const clA = r2(s.opA + payA + cA + tA), clU = r2((twoCur ? s.opU : 0) + (payU || 0) + cU);
   label2(cfg.closing || 'SALDO ACTUAL', clA, twoCur ? clU : null);
   const top = [[[40, 'CIERRE ACTUAL'], [120, cfg.cierre ? cfg.cierre(30, m, y) : `30-${MES[m - 1]}-${String(y).slice(2)}`]], [[40, 'Banco: ' + (cfg.bank || 'Ejemplo')]]];
+  // the summary printed again above the table, the way each bank does it (the table keeps its own lines)
+  const opU = twoCur ? s.opU : 0, ns = v => fmt(v).replace(/\./g, '');
+  if (o.box === 'recuadro') top.push(   // Ciudad / First Data: a box of headings with their values under them, and the previous balance written without thousands separators
+    [[330, 'VENCIMIENTO'], [390, 'SALDO $'], [430, 'SALDO U$S'], [475, 'PAGO MIN.$'], [520, 'PAGO MIN.U$S']],
+    [[330, '10 Nov 26'], ['R:425', fmt(clA)], ['R:458', fmt(clU)], ['R:505', '1.000,00'], ['R:545', '-,--']],
+    [[20, 'VTO. ANTERIOR'], [90, '05 Oct 26'], [150, 'SALDO ANTERIOR'], [220, '$'], ['R:305', ns(s.opA)], [314, 'U$S'], ['R:390', ns(opU)], [416, 'PROXIMO CIERRE'], [500, '30 Nov 26']],
+    [[20, 'CIERRE ANTERIOR'], [90, '30 Sep 26'], [150, 'PAGO MIN. ANT.'], [220, '$'], ['R:305', '900,00']]);
+  if (o.box === 'recuadro2') top.push(  // the same box with the labels on one line and the values on the next
+    [[330, 'VENCIMIENTO'], [390, 'SALDO $'], [430, 'SALDO U$S'], [475, 'PAGO MIN.$']],
+    [[330, '10 Nov 26'], ['R:425', fmt(clA)], ['R:458', fmt(clU)], ['R:505', '1.000,00']],
+    [[20, 'VTO. ANTERIOR'], [150, 'SALDO ANTERIOR'], [220, '$'], [314, 'U$S']],
+    [[90, '05 Oct 26'], ['R:305', ns(s.opA)], ['R:390', ns(opU)]]);
+  if (o.box === 'linea') top.push(      // "Saldo anterior $ 150.000,00   U$S 12,50" on one line, before the table
+    [[40, 'Saldo anterior'], [200, '$'], ['R:300', fmt(s.opA)], [340, 'U$S'], ['R:420', fmt(opU)]],
+    [[40, 'Saldo actual'], [200, '$'], ['R:300', fmt(clA)], [340, 'U$S'], ['R:420', fmt(clU)]]);
+  if (o.box === 'dolares-primero') top.push(
+    [[40, 'SALDO ANTERIOR'], [200, 'U$S'], ['R:280', fmt(opU)], [320, '$'], ['R:420', fmt(s.opA)]],
+    [[40, 'SALDO ACTUAL'], [200, 'U$S'], ['R:280', fmt(clU)], [320, '$'], ['R:420', fmt(clA)]]);
+  if (o.box === 'grilla') top.push(     // Galicia-style grid: headings in a row, the pesos under them
+    [[40, 'SALDO ANTERIOR'], [150, 'PAGOS'], [250, 'CONSUMOS'], [350, 'SALDO ACTUAL'], [460, 'PAGO MINIMO']],
+    [['R:110', fmt(s.opA)], ['R:200', fmt(s.opA)], ['R:310', fmt(clA - s.opA + s.opA)], ['R:420', fmt(clA)], ['R:520', '1.000,00']]);
   const pages = build(Object.assign({}, cfg, { top }), mv);
   return { pages, expect: { rows, ars: { opening: s.opA, closing: clA }, usd: twoCur ? { opening: s.opU, closing: clU } : null } };
 }
@@ -87,16 +108,20 @@ const profiles = {
     taxes: [['Percepción RG 5617 Ganancias', 24600], ['IVA RG 4240', 4200]], closing: 'Total a pagar' },
 };
 const results = [];
-for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usdPay: true }, { refundInside: true }]) {
+const BOXES = [{ box: 'recuadro' }, { box: 'recuadro', opU: 0 }, { box: 'recuadro2' }, { box: 'linea' }, { box: 'linea', opU: 0 }, { box: 'dolares-primero' }, { box: 'grilla' }, { box: 'recuadro', opA: 0.5 }, { box: 'linea', opA: 3418207.56, opU: 0 }];
+for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usdPay: true }, { refundInside: true }, ...BOXES]) {
   const { pages, expect } = statement(cfg, opt);
   let res, err = null;
   try { res = P.parse(pages); } catch (e) { err = e.message; }
-  const tag = name + (opt.usdPay ? ' +pago USD' : opt.refundInside ? ' +devolución de compra' : '');
+  const tag = name + (opt.usdPay ? ' +pago USD' : opt.refundInside ? ' +devolución de compra' : '') + (opt.box ? ` +saldos arriba (${opt.box}${opt.opU === 0 ? ', U$S 0' : ''}${opt.opA != null ? ', anterior ' + opt.opA : ''})` : '');
   if (err) { fails++; console.log('ERROR', tag, err); continue; }
   const c = res.check, near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
   const bad = [];
   if (res.kind !== 'tarjeta') bad.push('kind ' + res.kind);
   if (res.rows.length !== expect.rows) bad.push(`rows ${res.rows.length}/${expect.rows}`);
+  if (c.ars && !near(c.ars.opening, expect.ars.opening)) bad.push('saldo anterior $ ' + c.ars.opening + ' / ' + expect.ars.opening);
+  if (c.ars && !near(c.ars.closing, expect.ars.closing)) bad.push('saldo final $ ' + c.ars.closing + ' / ' + expect.ars.closing);
+  if (expect.usd && !(c.usd && near(c.usd.opening, expect.usd.opening) && near(c.usd.closing, expect.usd.closing))) bad.push('saldos U$S ' + JSON.stringify(c.usd && [c.usd.opening, c.usd.closing]) + ' / ' + JSON.stringify([expect.usd.opening, expect.usd.closing]));
   if (c.state !== 'ok') bad.push('check ' + c.state + ' ' + JSON.stringify({ ars: c.ars && [c.ars.expected, c.ars.closing, c.ars.consumos, c.ars.subtotal], usd: c.usd && [c.usd.expected, c.usd.closing, c.usd.consumos, c.usd.subtotal] }));
   if (res.rows.some(r => !/^\d{4}-\d{2}-\d{2}$/.test(r.date || ''))) bad.push('rows without date ' + res.rows.filter(r => !r.date).map(r => r.desc).join('|'));
   const t = P.percepciones(res.rows).total;
@@ -117,5 +142,25 @@ for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usd
   const ok = res.check.state === 'ok' && res.rows[0].ars === -1000 && res.rows[0].desc === 'PAGO RECIBIDO, GRACIAS';
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'credit written with CR');
+}
+// two different "saldo anterior" printed (one above the table that is not the card's): the pair of printed balances that closes wins
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'SALDO ANTERIOR FINANCIADO'], ['R:300', '900,00']],
+    [[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[170, 'SALDO ACTUAL'], ['R:480', '500,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.check.ars.opening === 1000;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'two different previous balances printed: the one that closes');
+}
+// a previous balance that does not close with any printed pair stays a mismatch (it is never made up)
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[170, 'SALDO ACTUAL'], ['R:480', '1.400,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'mismatch';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'a statement that does not add up is still flagged');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

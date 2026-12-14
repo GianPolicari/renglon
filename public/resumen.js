@@ -127,6 +127,12 @@
       if (n && isAmount(t.s) && /^[-−]$/.test(n.s) && n.x - t.r < 6) { merged.push({ s: t.s + '-', x: t.x, r: n.r }); i++; continue; }
       merged.push(t);
     }
+    // "$   3418207,56   U$S   0,00": a currency label with nothing but space before an amount says which currency it is.
+    // Only a hint (summary lines use it when the amount is not under a pesos or dollars heading): rows go by their column.
+    for (let i = 1; i < merged.length; i++) {
+      const t = merged[i], p = merged[i - 1];
+      if (!t.cur && isAmount(t.s) && /^(?:\$|U\$S|US\$|USD)$/.test(p.s) && t.x - p.r < 60) t.curHint = p.s === '$' ? 'ARS' : 'USD';
+    }
     // "1.234,56 CR" (credit): the amount is a negative one
     for (let i = merged.length - 2; i >= 0; i--) {
       const t = merged[i], n = merged[i + 1];
@@ -220,6 +226,8 @@
     const money = cols.filter(c => MONEY.has(c.role)).length;
     if (!money || cols.length < 2) return null;
     if (!roles.has('date') && money < 2) return null;      // "PESOS DÓLARES" alone is a heading too
+    // "SALDO $  SALDO U$S  PAGO MIN.$" with no date: the summary box at the top of a card statement, not a table of movements
+    if (!roles.has('date') && roles.has('balance') && (roles.has('ars') || roles.has('usd'))) return null;
     cols.others = others; cols.joined = joined;
     // "Saldo en $" or "Débitos $" on a bank account: the "$" names the currency, not a pesos column
     if (roles.has('ars') && !roles.has('usd') && (roles.has('debit') || roles.has('credit') || roles.has('balance'))) return keep(cols.filter(c => c.role !== 'ars'));
@@ -330,6 +338,9 @@
     const sections = [{ title: '', summary: {}, rows: 0 }];
     let sec = sections[0], lastPlain = '', headTitle = '';
     const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
+    // every opening and closing balance printed on the statement, per currency (a box at the top and the table may both print it)
+    const printed = { ars: { opening: [], closing: [] }, usd: { opening: [], closing: [] } };
+    const seen = (cur, k, v) => { if (v != null && !printed[cur][k].some(x => near(x, v))) printed[cur][k].push(v); };
     function running() {
       let bal = sec.summary.opening != null ? sec.summary.opening : null;
       for (const r of rows) {
@@ -388,8 +399,16 @@
         }
         if (!cols) {
           const sk = summaryKind(ln.text), am = ln.tokens.filter(t => isAmount(t.s));
-          if ((sk === 'opening' || sk === 'closing') && am.length === 1 && summary.ars[sk] == null) summary.ars[sk] = parseAmount(am[0].s);
-          if ((sk === 'opening' || sk === 'closing') && am.length === 1 && sec.summary[sk] == null) sec.summary[sk] = parseAmount(am[0].s);
+          if ((sk === 'opening' || sk === 'closing') && am.length === 1) {
+            // "Saldo anterior U$S 12,50" goes with the dollars of a card; a bank account takes it either way
+            const cur = (am[0].cur || am[0].curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
+            if (summary[cur][sk] == null) summary[cur][sk] = v;
+            if (sec.summary[sk] == null) sec.summary[sk] = v;
+            seen(cur, sk, v);
+          } else if ((sk === 'opening' || sk === 'closing') && am.length === 2 && am.every(t => t.cur || t.curHint)) {
+            // "Saldo anterior $ 1.234,56 U$S 0,00": one amount for each currency
+            for (const t of am) { const cur = (t.cur || t.curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(t.s); if (summary[cur][sk] == null) summary[cur][sk] = v; seen(cur, sk, v); }
+          }
           if (!sk && ln.text.length < 120) lastPlain = ln.text;
           continue;
         }
@@ -408,8 +427,10 @@
         if (kind && (!readDate(toks) || ((kind === 'opening' || kind === 'closing') && onlyBalance && cols.some(c => c.role === 'balance')))) {   // "Saldo anterior ... 12.345,67"
           for (const t of amounts) {
             const c = moneyColumn(cols, t);
-            if (!c && !t.cur) continue;
-            const cur = t.cur === 'USD' || (c && c.role === 'usd') ? 'usd' : 'ars';
+            const hint = t.cur || (c && (c.role === 'ars' || c.role === 'usd') ? null : t.curHint);
+            if (!c && !hint) continue;
+            const cur = hint === 'USD' || (c && c.role === 'usd') ? 'usd' : 'ars';
+            if (kind === 'opening' || kind === 'closing') seen(cur, kind, parseAmount(t.s));
             // several cardholders: one "Total consumos" each, and they add up
             if (kind === 'subtotal') summary[cur].subtotal = r2((summary[cur].subtotal || 0) + parseAmount(t.s));
             else if (summary[cur][kind] == null) summary[cur][kind] = parseAmount(t.s);
@@ -463,7 +484,8 @@
             // a voucher or reference number: digits, under a "Comprobante"/"Referencia" heading (some banks title the description "Referencia")
             const mid = (t.x + t.r) / 2;
             const refCol = cols.filter(c => c.role === 'ref').sort((p, q) => Math.abs(p.c - mid) - Math.abs(q.c - mid))[0];
-            if (refCol && /^[\dA-Z\-]{3,}$/.test(t.s) && (/\d{5,}/.test(t.s) || (/^\d{4}$/.test(t.s) && !text.length && Math.abs(mid - refCol.c) < 25)) && Math.abs(mid - refCol.c) < 40 && !row.ref) { row.ref = t.s; continue; }
+            if (/^_+$/.test(t.s)) continue;   // a stray underline drawn as text
+            if (refCol && /^[\dA-Z\-]{3,}\*?$/.test(t.s) && (/\d{5,}/.test(t.s) || (/^\d{4}$/.test(t.s) && !text.length && Math.abs(mid - refCol.c) < 25)) && Math.abs(mid - refCol.c) < 40 && !row.ref) { row.ref = t.s.replace(/\*$/, ''); continue; }
             if (takeLocal(cols, row, t)) continue;
             text.push(t.s);
           }
@@ -604,7 +626,7 @@
     if (sections.some(x => x.reversed)) warnings.push('El resumen lista los movimientos del más nuevo al más viejo: acá están ordenados por fecha.');
     const used = sections.filter(x => x.rows);
     let check;
-    if (kind !== 'cuenta') check = checkCard(rows, summary);
+    if (kind !== 'cuenta') check = checkCard(rows, summary, printed);
     else if (used.length <= 1) {
       const one = used[0] || sections[0];
       check = checkAccount(rows, Object.assign({}, summary.ars, one.summary));
@@ -659,13 +681,21 @@
   }
 
   // Credit card: previous balance + every movement (purchases, payments, taxes) = new balance, in pesos and in dollars.
-  function checkCard(rows, s) {
+  function checkCard(rows, s, printed) {
     const one = (cur) => {
       const key = cur === 'usd' ? 'usd' : 'ars';
       const used = rows.some(r => r[key] != null) || s[key].closing != null;
       if (!used) return null;
       const sum = r2(rows.reduce((a, r) => a + (r[key] || 0), 0));
-      const opening = s[key].opening != null ? s[key].opening : null, closing = s[key].closing != null ? s[key].closing : null;
+      let opening = s[key].opening != null ? s[key].opening : null, closing = s[key].closing != null ? s[key].closing : null;
+      // the statement prints its balances more than once (a box at the top, then the table) and the first one read does not close:
+      // when exactly one pair of printed balances closes with the movements, those are the statement's balances
+      const pr = printed && printed[key];
+      if (pr && opening != null && closing != null && Math.abs(r2(opening + sum) - closing) > 0.011) {
+        const os = pr.opening.length ? pr.opening : [opening], cs = pr.closing.length ? pr.closing : [closing], fits = [];
+        for (const o of os) for (const c of cs) if (Math.abs(r2(o + sum) - c) <= 0.011) fits.push([o, c]);
+        if (fits.length === 1) { [opening, closing] = fits[0]; s[key].opening = opening; s[key].closing = closing; }
+      }
       const expected = opening != null ? r2(opening + sum) : null;
       const part = t => r2(rows.filter(r => r.type === t).reduce((a, r) => a + (r[key] || 0), 0));
       const consumos = part('consumo'), cargos = part('cargo'), pagos = r2(-part('pago'));
