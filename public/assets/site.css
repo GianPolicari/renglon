@@ -152,6 +152,8 @@ details.more > .in{padding:0 20px 20px}
 .rowshead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
 
 /* how it works: three numbered steps in a row */
+.promo-video{display:block;width:100%;max-width:880px;height:auto;aspect-ratio:16/9;border-radius:var(--r-lg);background:var(--soft);box-shadow:var(--shadow)}
+.promo p{margin-top:16px;color:var(--muted)}
 .how ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;counter-reset:s}
 .how li{counter-increment:s;max-width:none;align-content:start;color:var(--muted);display:grid;grid-template-columns:36px 1fr;gap:0 14px;font-size:15px}
 .how li::before{content:counter(s);grid-row:span 2;width:36px;height:36px;border-radius:999px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:600 16px/1 var(--serif);color:var(--ink)}

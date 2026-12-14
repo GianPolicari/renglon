@@ -320,6 +320,22 @@ TOOLCARDS = '''
     </div>
   </section>'''
 
+PROMO_VIDEO = '''
+
+  <section class="step promo t-perc">
+    <h2>Las percepciones del dólar tarjeta, en 30 segundos</h2>
+    <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" poster="/media/renglon-30s.jpg" aria-describedby="promoText">
+      <source src="/media/renglon-30s.mp4" type="video/mp4">
+    </video>
+    <p id="promoText">Si pagaste algo en dólares con la tarjeta, el banco te cobró un 30% más a cuenta de Ganancias. Soltá tus resúmenes en Renglón y te sumamos, mes por mes, lo que te cobraron menos lo que el banco ya te devolvió. La devolución se pide a ARCA desde el 1 de enero. <a href="/percepciones/">Sumá las tuyas</a>.</p>
+  </section>'''
+
+VIDEO_LD = {
+    '@context': 'https://schema.org', '@type': 'VideoObject', 'name': 'Las percepciones del dólar tarjeta, en 30 segundos',
+    'description': 'Cómo sumar con Renglón las percepciones del dólar tarjeta de tus resúmenes, mes por mes y neto de devoluciones, para pedir la devolución a ARCA. Con un resumen inventado.',
+    'thumbnailUrl': SITE + '/media/renglon-30s.jpg', 'contentUrl': SITE + '/media/renglon-30s.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR',
+}
+
 def home():
     tested = [b for b in BANKS if b['level'] != 'pending']
     names = ['Galicia', 'Santander', 'BBVA', 'Macro', 'Nación']
@@ -330,8 +346,8 @@ def home():
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: tu resumen bancario o de tarjeta en PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
-         body + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
-         ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD])
+         body + PROMO_VIDEO + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
+         ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD, VIDEO_LD])
 
 def perc_page():
     """Percepciones del dólar tarjeta: its own tool. Several statements at once, summed by month; no balance check or rows here."""
