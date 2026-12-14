@@ -45,4 +45,14 @@ if (u.total.pendienteYm !== '2026-11' || u.months.some(m => m.ym !== '2026-11' &
 // one statement alone: its percepción counts, the refund of the statement before it stays apart
 const one = P.percepciones(usd.slice(2, 4));
 check(one.total, { percepciones: 2400, devoluciones: 0, neto: 2400, anteriores: -6000, pendiente: 0 }, 'one statement');
+// the same base in June and October (a subscription at a steady rate), the refund in November: it gives back October's,
+// the one of the statement just before it, in whatever order the statements were read
+for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0]]) {
+  const same = [{ date: '2026-06-28', desc: 'DB.RG 5617 30% ( 10000,00 )', ars: 3000, file: 'junio.pdf' },
+    { date: '2026-10-28', desc: 'DB.RG 5617 30% ( 10000,00 )', ars: 3000, file: 'octubre.pdf' },
+    { date: '2026-11-07', desc: 'DEV.IMP. RG 5617 30%( 10000,00)', ars: -3000, file: 'noviembre.pdf' }];
+  const q = P.percepciones(order.map(i => same[i]));
+  const jun = q.months.find(m => m.ym === '2026-06'), oct = q.months.find(m => m.ym === '2026-10');
+  if (!jun || !oct || jun.neto !== 3000 || oct.neto !== 0 || q.total.pendiente !== 0) { fails++; console.log('FAIL refund goes to the latest earlier percepción', order.join(), JSON.stringify(q.months)); }
+}
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

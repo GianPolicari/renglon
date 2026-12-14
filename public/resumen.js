@@ -775,17 +775,19 @@
     const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 0.011;
     const apply = (d, c, amount) => { c.left = r2(c.left - amount); d.forYm = c.ym; d.forDate = c.date; const m = month(c.ym); m.devoluciones = r2(m.devoluciones - amount); };
     const open = refunds.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : 1);
+    // the latest first: a refund gives back the percepción of the statement just before it, whatever order the files were read in
+    const latest = list => list.slice().sort((a, b) => (a.date || '') < (b.date || '') ? 1 : (a.date || '') > (b.date || '') ? -1 : 0)[0];
     // 1) the same base, or the same amount: the whole percepción was given back
     for (const d of open.slice()) {
       const amt = -d.pesos;
       const match = c => c.left > 0.011 && near(c.left, c.pesos) && (d.base != null && c.base != null ? near(c.base, d.base) : near(c.pesos, amt));
-      const c = charges.find(c => before(c, d) && match(c)) || charges.find(c => !before(c, d) && sameStatement(c, d) && match(c));
+      const c = latest(charges.filter(c => before(c, d) && match(c))) || charges.find(c => !before(c, d) && sameStatement(c, d) && match(c));
       if (c) { apply(d, c, amt); open.splice(open.indexOf(d), 1); }
     }
     // 2) otherwise the latest earlier percepción that still has that much left (a partial refund)
     for (const d of open) {
       const amt = -d.pesos;
-      const c = charges.filter(c => before(c, d) && c.left >= amt - 0.011).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1)[0];
+      const c = latest(charges.filter(c => before(c, d) && c.left >= amt - 0.011));
       if (c) apply(d, c, amt); else d.earlier = true;
     }
     for (const m of months.values()) m.neto = r2(m.percepciones + m.devoluciones);
