@@ -72,7 +72,7 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <link rel="stylesheet" href="/assets/site.css">
 {ldjson}</head>
 <body data-software="{kind}" data-page="{page_id}"{f' class="{cls}"' if cls else ''}>
-<a class="skip" href="#main">Saltar al contenido</a>
+<a class="skiplink" href="#main">Saltar al contenido</a>
 {HEADER}
 <div class="wrap">
   <main id="main" tabindex="-1">

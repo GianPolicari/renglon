@@ -37,8 +37,8 @@ a:hover{text-decoration-thickness:2px}
 p,li{max-width:68ch}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* "Saltar al contenido": first stop of the keyboard, shown only when it has the focus */
-.skip{position:absolute;left:12px;top:-60px;z-index:10;padding:10px 16px;border-radius:var(--r);background:var(--ink);color:var(--paper);font-weight:600;text-decoration:none}
-.skip:focus{top:12px}
+.skiplink{position:absolute;left:12px;top:-60px;z-index:10;padding:10px 16px;border-radius:var(--r);background:var(--ink);color:var(--paper);font-weight:600;text-decoration:none}
+.skiplink:focus{top:12px}
 main:focus{outline:none}
 .ico{flex:0 0 auto;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
