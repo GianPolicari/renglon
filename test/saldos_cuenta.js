@@ -71,4 +71,17 @@ for (const [name, o] of Object.entries(cases)) {
     console.log((bad.length ? 'FAIL ' : 'ok   ') + name + (bad.length ? '\n      ' + bad.join('\n      ') : ''));
   }
 }
+// a movement on two lines with its amounts on the second one, in a statement with wide line spacing (16 and 20 points)
+for (const dy of [16, 20]) {
+  const out = []; let y = 800;
+  for (const ln of [[[40, 'FECHA'], [100, 'CONCEPTO'], ['R:380', 'DEBITOS'], ['R:460', 'CREDITOS'], ['R:540', 'SALDO']], [[100, 'SALDO ANTERIOR'], ['R:540', '100.000,00']],
+    [[40, '02/10/2026'], [100, 'TRANSFERENCIA RECIBIDA'], ['R:460', '250.000,00'], ['R:540', '350.000,00']], [[40, '05/10/2026'], [100, 'TRANSFERENCIA A']],
+    [[100, 'NOMBRE EJEMPLO'], ['R:380', '50.000,00'], ['R:540', '300.000,00']], [[100, 'SALDO FINAL'], ['R:540', '300.000,00']]]) {
+    for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= dy;
+  }
+  const res = P.parse([out]), r = res.rows[1];
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && r && r.date === '2026-10-05' && r.desc === 'TRANSFERENCIA A NOMBRE EJEMPLO';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `amounts on the line below the date, ${dy} points apart`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

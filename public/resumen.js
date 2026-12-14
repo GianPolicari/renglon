@@ -542,15 +542,16 @@
           const hasMoney = ['debit', 'credit', 'amount', 'ars', 'usd'].some(k => row[k] != null);
           // a date line with no amount: not a movement by itself, but its amount may come on the next line
           // ("28/10 PERCEPCION A CUENTA DEL IMPUESTO" / "A LAS GANANCIAS RG 5617 30%   4.500,00")
-          if (!hasMoney && row.balance == null) { last = null; held = row.desc ? { row, page: pi, y: ln.y } : null; continue; }
+          if (!hasMoney && row.balance == null) { last = null; held = row.desc ? { row, page: pi, y: ln.y, li } : null; continue; }
           held = null;
           row.acct = sections.length - 1; sec.rows++;
           rows.push(row); last = row; if (row.date) lastDated = row.date;
           continue;
         }
         // a line without a date: description continued on the next line, or a movement with no date of its own
-        const near14 = held && held.page === pi && Math.abs(held.y - ln.y) <= 14 && !kind ? held : null;
-        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; continue; }
+        // (the line right after it may be further down when the font is large: up to 30 points)
+        const near14 = held && held.page === pi && (Math.abs(held.y - ln.y) <= 14 || (li === held.li + 1 && Math.abs(held.y - ln.y) <= 30)) && !kind ? held : null;
+        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; held.li = li; continue; }
         if (!amounts.some(t => moneyColumn(cols, t)) && last && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
           last.desc = (last.desc + ' ' + ln.text).trim();
           continue;
