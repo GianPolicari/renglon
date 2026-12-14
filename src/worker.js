@@ -308,18 +308,20 @@ async function handleAdmin(request, env, path) {
     const now = Date.now();
     const q = async (sql, ...b) => (await db.prepare(sql).bind(...b).all()).results;
     const day = now - 86400000, week = now - 7 * 86400000;
+    // conversions and downloads of the made-up samples (the demo buttons) are not counted as use: they always close
+    const REAL = "COALESCE(broker,'')<>'sample'";
     const [totals] = await q(`SELECT
         SUM(type='view' AND ts>=?1) AS views_24h,
-        SUM(type='convert' AND ts>=?1) AS conv_24h,
-        SUM(type='convert' AND outcome='ok' AND ts>=?1) AS ok_24h,
-        SUM(type='download' AND ts>=?1) AS dl_24h,
+        SUM(type='convert' AND ${REAL} AND ts>=?1) AS conv_24h,
+        SUM(type='convert' AND outcome='ok' AND ${REAL} AND ts>=?1) AS ok_24h,
+        SUM(type='download' AND ${REAL} AND ts>=?1) AS dl_24h,
         SUM(type='view' AND ts>=?2) AS views_7d,
-        SUM(type='convert' AND ts>=?2) AS conv_7d,
-        SUM(type='convert' AND outcome='ok' AND ts>=?2) AS ok_7d,
-        SUM(type='download' AND ts>=?2) AS dl_7d
+        SUM(type='convert' AND ${REAL} AND ts>=?2) AS conv_7d,
+        SUM(type='convert' AND outcome='ok' AND ${REAL} AND ts>=?2) AS ok_7d,
+        SUM(type='download' AND ${REAL} AND ts>=?2) AS dl_7d
       FROM rs_ext`, day, week);
     const countries = await q(`SELECT country, COUNT(*) AS n FROM rs_ext WHERE ts>=? GROUP BY country ORDER BY n DESC LIMIT 15`, week);
-    const outcomes = await q(`SELECT outcome, COUNT(*) AS n FROM rs_ext WHERE type='convert' AND ts>=? GROUP BY outcome ORDER BY n DESC`, week);
+    const outcomes = await q(`SELECT outcome, COUNT(*) AS n FROM rs_ext WHERE type='convert' AND ${REAL} AND ts>=? GROUP BY outcome ORDER BY n DESC`, week);
     const errors = await q(`SELECT COALESCE(error, outcome) AS error, COUNT(*) AS n FROM rs_ext WHERE type='convert' AND outcome<>'ok' AND ts>=? GROUP BY 1 ORDER BY n DESC LIMIT 15`, week);
     const brokers = await q(`SELECT broker, COUNT(*) AS n, SUM(outcome='ok') AS ok FROM rs_ext WHERE type='convert' AND ts>=? GROUP BY broker ORDER BY n DESC`, week);
     const hourly = await q(`SELECT (ts/3600000)*3600000 AS hour, SUM(type='view') AS views, SUM(type='convert') AS conv FROM rs_ext WHERE ts>=? GROUP BY hour ORDER BY hour`, day);
