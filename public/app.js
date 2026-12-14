@@ -147,10 +147,11 @@
   // the date of today here (not in UTC, which is already tomorrow from 21:00 in Argentina)
   const localIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-  async function handle(buf, name) {
+  // buf is null for a file over the size limit, which is never read into memory (size: its size in bytes)
+  async function handle(buf, name, size) {
     const run = ++runId;
     fid = window.RenglonTelemetry ? window.RenglonTelemetry.newFileId() : null;
-    const sizeKb = Math.round(buf.byteLength / 1024);
+    const bytes = buf ? buf.byteLength : size || 0, sizeKb = Math.round(bytes / 1024);
     T('select', { fid, size_kb: sizeKb });
     ['#results', '#warnCard', '#dlCard', '#rowsCard', '#layoutCard', '#tfb'].forEach(s => $(s).hidden = true);
     $('#percNow').hidden = true;
@@ -158,7 +159,7 @@
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
     const t0 = performance.now();
     const fail = (outcome, msg, error) => { if (run !== runId) return { error: msg }; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); return { error: msg }; };
-    if (buf.byteLength > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(buf.byteLength / 1048576).toFixed(1)} MB. El límite es 25 MB.`);
+    if (!buf || bytes > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(bytes / 1048576).toFixed(1)} MB. El límite es 25 MB.`);
     if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF.');
     $('#status').textContent = 'Leyendo el PDF…'; $('#status').dataset.state = '';
     try {
@@ -552,7 +553,7 @@
     $('#layoutSend').disabled = true;
     try {
       const r = await fetch('/api/layout', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ broker: result ? result.issuer : 'unknown', outcome: lastOutcome, pages: Math.min(5000, (lastLayout.match(/^--- page/gm) || []).length), version: APP_VERSION, layout: lastLayout }) });
+        body: JSON.stringify({ broker: result ? result.issuer : 'unknown', outcome: lastOutcome, pages: Math.min(5000, (lastLayout.match(/^--- page/gm) || []).length), version: (window.RenglonTelemetry && window.RenglonTelemetry.version) || APP_VERSION, layout: lastLayout }) });
       $('#layoutMsg').textContent = r.ok ? 'Enviado. Gracias: así se suman bancos nuevos.' : 'No se pudo enviar ahora. Probá más tarde.';
       if (!r.ok) $('#layoutSend').disabled = false;
     } catch (e) { $('#layoutMsg').textContent = 'No se pudo enviar ahora. Probá más tarde.'; $('#layoutSend').disabled = false; }
@@ -568,7 +569,13 @@
     if (PERC) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);   // your own statements replace the sample
     let notSummed = 0;
     for (const f of files) {
-      const out = await handle(await f.arrayBuffer(), f.name);
+      // a file over the limit (a video dropped by mistake) is never read into memory
+      let buf = null;
+      if (f.size <= LIMITS.bytes) {
+        try { buf = await f.arrayBuffer(); }
+        catch (e) { const st = $('#status'); st.textContent = 'No se pudo abrir el archivo. Probá elegirlo de nuevo.'; st.dataset.state = 'bad'; if (PERC) { notSummed++; percSkipped.push(`${f.name.replace(/\.pdf$/i, '')}: no se pudo abrir.`); showPerc(); } continue; }
+      }
+      const out = await handle(buf, f.name, f.size);
       if (!PERC) continue;
       if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
