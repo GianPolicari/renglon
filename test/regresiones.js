@@ -48,4 +48,23 @@ function report(name, bad) { if (bad.length) fails++; console.log((bad.length ? 
   if (perc !== 300) bad.push('percepciones ' + perc + '/300');
   report('taxes at the top of a page go with the purchase above, with another table further down', bad);
 }
+// 2. headings with no description column, or a description heading that is a long phrase, are still the table's headings
+{
+  const run = H => {
+    let bal = 1000; const L = [[[40, 'Banco Ejemplo']], H, [[100, 'Saldo anterior'], ['R:520', fmt(bal)]]];
+    for (let i = 1; i <= 4; i++) { bal += 100; L.push([[40, `0${i}/09/2026`], [100, 'Deposito ' + i], ['R:440', fmt(100)], ['R:520', fmt(bal)]]); }
+    L.push([[100, 'Saldo final'], ['R:520', fmt(bal)]]);
+    return P.parse(pages(L));
+  };
+  for (const H of [
+    [[40, 'Fecha'], [100, 'Comprobante'], [330, 'Débitos'], [400, 'Créditos'], [470, 'Saldo actual']],
+    [[40, 'Fecha'], [100, 'Descripción de la operación y comprobante'], [330, 'Débito'], [400, 'Crédito'], [470, 'Saldo']],
+    [[40, 'Fecha'], [100, 'Concepto'], [330, 'Débito'], [400, 'Crédito'], [470, 'Saldo actual']],
+  ]) {
+    const res = run(H), bad = [];
+    if (res.rows.length !== 4) bad.push(`rows ${res.rows.length}/4`);
+    if (res.check.state !== 'ok') bad.push('check ' + res.check.state);
+    report('headings "' + H.map(h => h[1]).join(' | ') + '"', bad);
+  }
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

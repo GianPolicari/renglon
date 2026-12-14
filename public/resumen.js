@@ -245,10 +245,13 @@
     // "SALDO $  SALDO U$S  PAGO MIN.$" with no date: the summary box at the top of a card statement, not a table of movements
     if (!roles.has('date') && roles.has('balance') && (roles.has('ars') || roles.has('usd'))) return null;
     // "Fecha de vencimiento  Saldo actual  Pago mínimo", "Vencimiento  Pesos  Dólares": the other boxes above the table name due dates,
-    // closings, minimums and limits, and have no description column; their values under them are not a movement
-    if (!roles.has('desc') && tokens.some(t => t.s.split(/\s+/).some(w => BOX_WORD.test(norm(w))))) return null;
+    // closings, minimums and limits, and have no description, voucher, debit or credit column ("Fecha  Comprobante  Débitos
+    // Créditos  Saldo actual" is a table); their values under them are not a movement
+    if (!['desc', 'ref', 'debit', 'credit'].some(r => roles.has(r)) && tokens.some(t => t.s.split(/\s+/).some(w => BOX_WORD.test(norm(w))))) return null;
     // "…cancelados en pesos hasta la fecha de vencimiento de dicho resumen.": a sentence of the legal text, not headings
-    if (cells(tokens).some(c => c.toks.length >= 6 && c.toks.filter(t => PROSE_WORD.test(t.s)).length >= 2)) return null;
+    // (a heading that is a phrase, "Descripción de la operación y comprobante", starts with the name of its column)
+    const prose = c => c.toks.length >= 6 && c.toks.filter(t => PROSE_WORD.test(t.s)).length >= 2 && !(c.toks[0].multi ? roleOfPhrase : roleOf)(c.toks[0].s);
+    if (cells(tokens).some(prose)) return null;
     cols.others = others; cols.joined = joined;
     // "Saldo en $" or "Débitos $" on a bank account: the "$" names the currency, not a pesos column
     if (roles.has('ars') && !roles.has('usd') && (roles.has('debit') || roles.has('credit') || roles.has('balance'))) return keep(cols.filter(c => c.role !== 'ars'));
