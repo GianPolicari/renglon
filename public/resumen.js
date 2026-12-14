@@ -459,6 +459,14 @@
           continue;
         }
         let toks = ln.tokens;
+        // a box beside the table, right of its last column ("Pago mínimo 100,00", "Vencimiento 10/11/26" next to the movements):
+        // from its first word on, nothing belongs to the movement
+        // (only when the money columns are the last ones: a description or a local-currency column may come after them;
+        // tables side by side are already cut apart)
+        const edge = Math.max(...cols.filter(c => MONEY.has(c.role)).map(c => c.r));
+        const side = slot != null || [...cols, ...(cols.others || [])].some(c => c.x > edge) ? -1 : toks.findIndex(t => t.x > edge + 8 && !isAmount(t.s) && /[A-Za-zÁÉÍÓÚáéíóú]{3}/.test(t.s));
+        if (side === 0) continue;
+        if (side > 0) toks = toks.slice(0, side);
         if (CARRY_RE.test(ln.text.replace(LEADING_DATE, ''))) continue;
         if (dateOnly(ln)) { stats.dateLines++; groupDate = dateOnly(ln); continue; }   // a date alone: for the movement beside it, or for the ones under it
         // the date may not be the first word (a code before it): take the one under the "Fecha" heading

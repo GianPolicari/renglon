@@ -289,4 +289,15 @@ for (const d of [3, -3, 4, -4]) {
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `amounts ${d} points off the row's baseline`);
 }
+// a box beside the table, right of its last column, at the height of the movements: not part of them
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:420', 'PESOS'], ['R:480', 'DOLARES']], [[170, 'SALDO ANTERIOR'], ['R:420', '1.000,00'], ['R:480', '0,00']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:420', '500,00'], [500, 'Pago mínimo'], ['R:575', '100,00']],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA 2'], ['R:420', '250,00'], [500, 'Vencimiento'], [560, '10/11/26']], [[500, 'Pago mínimo U$S'], ['R:575', '0,00']],
+    [[170, 'SALDO ACTUAL'], ['R:420', '1.750,00'], ['R:480', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.rows[0].desc === 'COMPRA' && res.rows[0].usd == null && res.rows[1].desc === 'COMPRA 2';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'a box beside the table is not part of the movements');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
