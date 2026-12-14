@@ -117,8 +117,9 @@
   }
   async function ocrExtract(buf, run) {
     const engine = await withTimeout(ocrEngine(), 90000, 'timeout', 'Cargar el lector de imágenes tardó demasiado. Revisá la conexión y probá de nuevo.');
+    // maxImageSize: a picture far larger than a 600 dpi scan (50 megapixels; a hostile PDF) is skipped instead of filling the memory
     const task = (await pdfLib()).getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
-      disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false });
+      disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false, maxImageSize: 50e6 });
     const doc = await openDoc(task);
     const started = performance.now();
     try {

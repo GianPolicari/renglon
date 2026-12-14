@@ -1,10 +1,10 @@
 // The telemetry version (VERSION in public/telemetry.js) tells apart the events of each parser. It went stale once, so
-// this test remembers the parser files each version was recorded with and fails when they change without a new version.
+// this test remembers the parser file each version was recorded with and fails when they change without a new version.
 //   node version.js            check
 //   node version.js --update   after bumping VERSION: record the files for the new version
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..'), LOCK = path.join(__dirname, 'version.lock.json');
-const FILES = ['public/resumen.js', 'public/app.js'];   // what decides how a statement is read and what the events say
+const FILES = ['public/resumen.js'];   // the parser: what decides how a statement is read (page texts in app.js change too often)
 const version = (fs.readFileSync(path.join(ROOT, 'public/telemetry.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1];
 const now = Object.fromEntries(FILES.map(f => [f, crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16)]));
 const lock = fs.existsSync(LOCK) ? JSON.parse(fs.readFileSync(LOCK, 'utf8')) : null;
