@@ -324,8 +324,8 @@ PROMO_VIDEO = '''
 
   <section class="step promo t-perc">
     <h2>Las percepciones del dólar tarjeta, en 30 segundos</h2>
-    <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" poster="/media/renglon-30s.jpg" aria-describedby="promoText">
-      <source src="/media/renglon-30s.mp4" type="video/mp4">
+    <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" poster="/media/renglon-30s-v2.jpg" aria-describedby="promoText">
+      <source src="/media/renglon-30s-v2.mp4" type="video/mp4">
     </video>
     <p id="promoText">Si pagaste algo en dólares con la tarjeta, el banco te cobró un 30% más a cuenta de Ganancias. Soltá tus resúmenes en Renglón y te sumamos, mes por mes, lo que te cobraron menos lo que el banco ya te devolvió. La devolución se pide a ARCA desde el 1 de enero. <a href="/percepciones/">Sumá las tuyas</a>.</p>
   </section>'''
@@ -333,7 +333,7 @@ PROMO_VIDEO = '''
 VIDEO_LD = {
     '@context': 'https://schema.org', '@type': 'VideoObject', 'name': 'Las percepciones del dólar tarjeta, en 30 segundos',
     'description': 'Cómo sumar con Renglón las percepciones del dólar tarjeta de tus resúmenes, mes por mes y neto de devoluciones, para pedir la devolución a ARCA. Con un resumen inventado.',
-    'thumbnailUrl': SITE + '/media/renglon-30s.jpg', 'contentUrl': SITE + '/media/renglon-30s.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR',
+    'thumbnailUrl': SITE + '/media/renglon-30s-v2.jpg', 'contentUrl': SITE + '/media/renglon-30s-v2.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR',
 }
 
 def home():
