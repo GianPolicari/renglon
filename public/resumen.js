@@ -483,6 +483,7 @@
         const side = slot != null || [...cols, ...(cols.others || [])].some(c => c.x > edge) ? -1 : toks.findIndex(t => t.x > edge + 8 && !isAmount(t.s) && /[A-Za-zÁÉÍÓÚáéíóú]{3}/.test(t.s));
         if (side === 0) continue;
         if (side > 0) toks = toks.slice(0, side);
+        const lineText = side > 0 ? toks.map(t => t.s).join(' ') : ln.text;   // the line without the box beside it
         if (CARRY_RE.test(ln.text.replace(LEADING_DATE, ''))) continue;
         if (dateOnly(ln)) { stats.dateLines++; groupDate = dateOnly(ln); continue; }   // a date alone: for the movement beside it, or for the ones under it
         // the date may not be the first word (a code before it): take the one under the "Fecha" heading
@@ -492,9 +493,9 @@
           if (i > 0) toks = [toks[i], ...toks.slice(0, i), ...toks.slice(i + 1)];
         }
         const amounts = toks.filter(t => isAmount(t.s));
-        let kind = summaryKind(ln.text);
+        let kind = summaryKind(lineText);
         // "INTERESES S/SALDO ANTERIOR 50,00", "COMISION SALDO TOTAL ADEUDADO": a charge that names a balance, not the balance
-        if ((kind === 'opening' || kind === 'closing') && CHARGE_RE.test(ln.text.replace(LEADING_DATE, '').replace(/^\d{3,}\s+/, ''))) kind = null;
+        if ((kind === 'opening' || kind === 'closing') && CHARGE_RE.test(lineText.replace(LEADING_DATE, '').replace(/^\d{3,}\s+/, ''))) kind = null;
         // "Saldo al 30/09/2026" before any movement of the account: its opening balance
         if (kind === 'closing' && !sec.rows && sec.summary.opening == null && balanceAt(toks)) kind = 'opening';
         const onlyBalance = !amounts.some(t => { const c = moneyColumn(cols, t); return c && c.role !== 'balance'; });
@@ -583,14 +584,14 @@
         // a line without a date: description continued on the next line, or a movement with no date of its own
         // (the line right after it may be further down when the font is large: up to 30 points)
         const near14 = held && held.page === pi && (Math.abs(held.y - ln.y) <= 14 || (li === held.li + 1 && Math.abs(held.y - ln.y) <= 30)) && !kind ? held : null;
-        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; held.li = li; continue; }
+        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && lineText.length < 120) { held.row.desc += ' ' + lineText; held.y = ln.y; held.li = li; continue; }
         // (not to the movement of the page before, over repeated headings: a line with no amount there is a title,
         // "TARJETA 5678 CONSUMOS DE OTRA PERSONA"; only a charge with an amount goes with it)
-        if (!amounts.some(t => moneyColumn(cols, t)) && last && last !== fromBefore && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
-          last.desc = (last.desc + ' ' + ln.text).trim();
+        if (!amounts.some(t => moneyColumn(cols, t)) && last && last !== fromBefore && lineText.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
+          last.desc = (last.desc + ' ' + lineText).trim();
           continue;
         }
-        if (!amounts.length && ln.text.length < 120) lastPlain = ln.text;
+        if (!amounts.length && lineText.length < 120) lastPlain = lineText;
         if (li < top || LIMIT_RE.test(ln.text)) continue;
         // the date printed on its own line, centred on a two-line movement (Santander and others)
         let nd = null;
@@ -598,7 +599,7 @@
         if (!nd && groupDate && (!last || groupDate !== last.groupDate)) nd = groupDate;
         // a tax line with no date right after "Total consumos" or at the top of a page (nothing above it to take the date from)
         // (not a summary that repeats them: "Total percepciones RG 5617", "Incluye percepción…")
-        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(ln.text) && !SUMMARY_TAX_RE.test(ln.text);
+        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(lineText) && !SUMMARY_TAX_RE.test(lineText);
         if (amounts.some(t => moneyColumn(cols, t)) && (last || nd || near14 || taxAlone) && toks.some(t => !isAmount(t.s)) && !kind) {
           // taxes and charges printed under the last movement without a date (common on card statements)
           const blank = (date, partial, flags) => ({ date, partial, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags });
@@ -606,7 +607,7 @@
             : nd ? blank(nd.iso || null, nd.partial || null, [])
             : last ? blank(last.date, last.partial, ['sin fecha en el resumen: se usó la del movimiento anterior'])
             : blank(lastDated, null, ['sin fecha en el resumen: se usó la del movimiento anterior']);
-          if (!near14 && !nd && taxKind(ln.text)) row.undatedTax = true;
+          if (!near14 && !nd && taxKind(lineText)) row.undatedTax = true;
           if (taxAlone) row.taxAlone = true;   // dated with the closing date below, when the statement prints one
           if (nd && nd.iso && (!latestIso || nd.iso > latestIso)) latestIso = nd.iso;
           const text = [];

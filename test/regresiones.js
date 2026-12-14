@@ -84,4 +84,16 @@ function report(name, bad) { if (bad.length) fails++; console.log((bad.length ? 
   if (res.rows[res.rows.length - 1].desc !== 'IMPUESTO DE SELLOS') bad.push('last row ' + res.rows[res.rows.length - 1].desc);
   report('a title under the headings repeated on page 2 is not glued to the last purchase of page 1', bad);
 }
+// 4. an undated tax with a box beside it ("Pago mínimo 100,00") is still a charge: the box's words do not make it a summary line
+{
+  const res = P.parse(pages([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:420', 'PESOS'], ['R:480', 'DOLARES']], [[170, 'SALDO ANTERIOR'], ['R:420', '1.000,00'], ['R:480', '0,00']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:420', '500,00']],
+    [[170, 'IMPUESTO DE SELLOS'], ['R:420', '10,00'], [500, 'Pago mínimo'], ['R:575', '100,00']],
+    [[170, 'SALDO ACTUAL'], ['R:420', '1.510,00'], ['R:480', '0,00']]]));
+  const bad = [];
+  if (res.rows.length !== 2) bad.push(`rows ${res.rows.length}/2`);
+  if (res.check.state !== 'ok') bad.push('check ' + res.check.state);
+  if (res.rows[1] && res.rows[1].desc !== 'IMPUESTO DE SELLOS') bad.push('desc ' + res.rows[1].desc);
+  report('an undated charge with a box beside it is not read as the box', bad);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
