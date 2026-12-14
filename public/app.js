@@ -571,7 +571,7 @@
     for (const f of files) {
       // a file over the limit (a video dropped by mistake) is never read into memory
       let buf = null;
-      if (f.size <= LIMITS.bytes) {
+      if (!(f.size > LIMITS.bytes)) {
         try { buf = await f.arrayBuffer(); }
         catch (e) { const st = $('#status'); st.textContent = 'No se pudo abrir el archivo. Probá elegirlo de nuevo.'; st.dataset.state = 'bad'; if (PERC) { notSummed++; percSkipped.push(`${f.name.replace(/\.pdf$/i, '')}: no se pudo abrir.`); showPerc(); } continue; }
       }
