@@ -82,7 +82,7 @@
       if (doc.numPages > LIMITS.pages) throw new Stop('too_many_pages', `Este PDF tiene ${doc.numPages} páginas. El límite es ${LIMITS.pages}.`);
       const pages = []; let chars = 0;
       for (let i = 1; i <= doc.numPages; i++) {
-        if (performance.now() - started > LIMITS.totalMs) throw new Stop('timeout', 'La lectura tardó demasiado y se frenó.');
+        if (performance.now() - started > LIMITS.totalMs) throw new Stop('timeout', 'La lectura tardó demasiado y se frenó. Probá de nuevo dejando esta pestaña abierta mientras lee, o desde una computadora.');
         const tc = await withTimeout(doc.getPage(i).then(pg => pg.getTextContent()), LIMITS.pageMs, 'timeout', `La página ${i} tardó demasiado y se frenó.`);
         if (tc.items.length > LIMITS.itemsPerPage) throw new Stop('too_much_text', `La página ${i} tiene una cantidad de texto fuera de lo común y no se procesó.`);
         const items = tc.items.map(it => ({ str: String(it.str || '').slice(0, 500), x: it.transform[4], y: it.transform[5], w: it.width }));
@@ -160,8 +160,8 @@
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
     const t0 = performance.now();
     const fail = (outcome, msg, error) => { if (run !== runId) return { error: msg }; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); return { error: msg }; };
-    if (!buf || bytes > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(bytes / 1048576).toFixed(1)} MB. El límite es 25 MB.`);
-    if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF.');
+    if (!buf || bytes > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(bytes / 1048576).toFixed(1)} MB y el límite es 25 MB. Si junta varios meses, bajá del home banking el resumen de un mes por vez.`);
+    if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF. Bajá el resumen en PDF desde el home banking (no sirve una captura de pantalla ni un Excel).');
     $('#status').textContent = 'Leyendo el PDF…'; $('#status').dataset.state = '';
     try {
       // PDF.js takes the bytes it is given, so it gets a copy: a picture statement is opened a second time to read its images
@@ -192,14 +192,14 @@
       lastOutcome = outcome;
       lastLayout = outcome === 'ok' ? null : buildLayout(pages);
       offerLayout();
-      if (outcome === 'no_rows' && !isSample) $('#layoutCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (outcome === 'no_rows' && !isSample) $('#layoutCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
       T('convert', { fid, outcome, error: outcome === 'ok' ? null : outcome === 'no_rows' ? (result.diagnosis || 'layout_not_recognized') : outcome, software: result.kind, broker: result.issuer,
         pages: pages.length, rows: result.rows.length, sections: accts().length || 1, sections_ok: accts().length ? accts().filter(a => a.state === 'ok').length : (st === 'ok' ? 1 : 0), flagged: result.rows.filter(r => r.flags.length).length, ms, size_kb: sizeKb });
       return outcome === 'no_rows' ? { error: $('#status').textContent } : {};
     } catch (e) {
       if (e instanceof Stop) return fail(e.outcome, e.message);
       console.error(e);
-      return fail('error', 'No se pudo leer este PDF. Puede estar dañado o tener un formato que no soportamos.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
+      return fail('error', 'No se pudo leer este PDF: puede estar dañado o tener un formato que todavía no leemos. Probá bajarlo de nuevo del home banking; si sigue igual, escribinos a gianfrancopolicari@gmail.com.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
     }
   }
 
@@ -239,7 +239,7 @@
       return;
     }
     $('#status').textContent = !n ? 'No se encontraron movimientos en este PDF. Puede que su formato todavía no esté soportado.'
-      : `Se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}. ` + (st === 'ok' ? 'Los saldos cierran.' : st === 'mismatch' ? 'Los saldos no cierran: revisá lo marcado abajo.' : 'No encontramos el saldo anterior o el final para controlar: compará con el resumen.');
+      : `Se leyeron ${n} movimiento${n === 1 ? '' : 's'} de ${nPages} página${nPages === 1 ? '' : 's'}. ` + (st === 'ok' ? 'Los saldos cierran.' : st === 'mismatch' ? 'Los saldos no cierran: puede faltar o sobrar algún movimiento. Abajo, en "Control de saldos", comparalo con tu resumen.' : 'No encontramos el saldo anterior o el final para controlar: compará los totales con tu resumen.');
     $('#status').dataset.state = !n ? 'bad' : st === 'ok' ? 'ok' : 'warn';
     const sum = $('#sum'); sum.replaceChildren();
     if (res.kind === 'cuenta') {
@@ -269,7 +269,7 @@
 
     const warns = res.warnings.slice();
     const flagged = res.rows.filter(r => r.flags.length).length;
-    if (flagged) warns.push(`${flagged} movimiento${flagged === 1 ? '' : 's'} para revisar: están marcados en la tabla y en la columna "Revisar" del Excel.`);
+    if (flagged) warns.push(`${flagged} movimiento${flagged === 1 ? '' : 's'} para revisar: están en amarillo en "Movimientos leídos del PDF", más abajo, y en la columna "Revisar" del Excel.`);
     if (accts().length) warns.push(`Este resumen tiene ${accts().length} cuentas: cada una se controla por separado y en el Excel están en la columna "Cuenta".`);
     if (res.kind === 'cuenta' && res.check.derivedOpening) warns.push('El resumen no muestra el saldo anterior: lo calculamos con el primer movimiento.');
     const w = $('#warns'); w.replaceChildren();
