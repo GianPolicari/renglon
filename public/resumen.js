@@ -334,6 +334,7 @@
   // page-break carry-over lines ("Transporte", "Van", "Vienen") repeat a balance; they are not movements
   const CARRY_RE = /^(transporte|saldo transporte|saldo a transportar|saldo transportado|transportado|a transportar|de transporte|van|vienen|pasan|saldo que pasa|saldo que viene|(sub)?total (de (la )?)?(hoja|p[aá]gina))\b/i;
   // the card's limits ("Límite de compra 500.000,00", "Disponible para adelantos"), repeated at the top of a page: not a movement
+  const CHARGE_RE = /^(intereses?|int\.|punitorios?|cargos?|comisi[oó]n|iva|impuestos?|percep\S*|sellos|seguro)\b/i;
   const LIMIT_RE = /^(l[ií]mites?|disponible)\b/i;
   const LEADING_DATE = /^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\s+/;
   function dateOnly(ln) { const d = readDate(ln.tokens); return d && d.used === ln.tokens.length ? d : null; }
@@ -460,6 +461,8 @@
         }
         const amounts = toks.filter(t => isAmount(t.s));
         let kind = summaryKind(ln.text);
+        // "INTERESES S/SALDO ANTERIOR 50,00", "COMISION SALDO TOTAL ADEUDADO": a charge that names a balance, not the balance
+        if ((kind === 'opening' || kind === 'closing') && CHARGE_RE.test(ln.text.replace(LEADING_DATE, '').replace(/^\d{3,}\s+/, ''))) kind = null;
         // "Saldo al 30/09/2026" before any movement of the account: its opening balance
         if (kind === 'closing' && !sec.rows && sec.summary.opening == null && balanceAt(toks)) kind = 'opening';
         const onlyBalance = !amounts.some(t => { const c = moneyColumn(cols, t); return c && c.role !== 'balance'; });

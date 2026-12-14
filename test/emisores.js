@@ -266,4 +266,14 @@ for (const grand of ['TOTAL CONSUMOS DEL PERIODO', 'SUBTOTAL']) {
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + `two cardholders' totals and "${grand}" of both`);
 }
+// a charge without a date that names a balance ("INTERESES S/SALDO ANTERIOR") is a movement, not the balance
+for (const t of ['INTERESES S/SALDO ANTERIOR', 'COMISION SALDO TOTAL ADEUDADO', 'PUNITORIOS SALDO AL 30/09']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']],
+    [[170, t], ['R:480', '50,00']], [[170, 'SALDO ACTUAL'], ['R:480', '1.550,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.rows[1].ars === 50;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `charge "${t}" read as a movement`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
