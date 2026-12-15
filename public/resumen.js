@@ -373,7 +373,7 @@
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
     const sections = [{ title: '', summary: {}, rows: 0 }];
-    let sec = sections[0], lastPlain = '', headTitle = '';
+    let sec = sections[0], lastPlain = '', headTitle = '', preHead = '';
     const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
     // every opening and closing balance printed on the statement, per currency (a box at the top and the table may both print it)
     const printed = { ars: { opening: [], closing: [] }, usd: { opening: [], closing: [] } };
@@ -436,6 +436,7 @@
         // the same headings repeated at the top of a new page: undated charges and the rest of a description under them
         // still go with the last movement of the page before
         const repeat = h && li === firstHead && pi > 0 && carried && cols && h.map(c => c.role).join() === cols.map(c => c.role).join();
+        if (h && !stats.headers) preHead = allText.slice(0, -1).concat(lines.slice(0, li).map(l => l.text)).join('\n');   // what is printed above the first table
         if (h) { cols = h; last = repeat ? carried : null; fromBefore = repeat ? carried : null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
         // the statement's closing date ("Cierre actual 28-Sep-26", not "Próximo cierre" nor "Cierre anterior"):
         // card taxes are charged on it, and ARCA lists the percepciones with that date
@@ -729,13 +730,18 @@
     else if (used.length <= 1) {
       const one = used[0] || sections[0];
       check = checkAccount(rows, Object.assign({}, summary.ars, one.summary));
+      // one account in dollars ("Caja de ahorro en dólares", "Resumen de dólares"): said by its title or, when the statement holds
+      // no other account, by what is printed above the table
+      const cur = acctCurrency(one.title, true) || (sections.length === 1 && acctCurrency(preHead, true)) || 'ARS';
+      if (cur !== 'ARS') { check.currency = cur; for (const r of rows) r.cur = cur; }
     } else {
       // several accounts: each one is checked against its own balances
       const groups = used.map(x => rows.filter(r => r.acct === sections.indexOf(x)));
       groups.forEach((g, i) => { for (const r of g) r.acct = i + 1; });
       const parts = used.map((x, i) => {
         const mine = groups[i];
-        const cur = /u\$s|us\$|usd|d[oó]lar/i.test(x.title) ? 'USD' : /\beur|euro/i.test(x.title) ? 'EUR' : 'ARS';
+        const cur = acctCurrency(x.title) || 'ARS';
+        if (cur !== 'ARS') for (const r of mine) r.cur = cur;
         return Object.assign(checkAccount(mine, x.summary), { title: x.title.replace(/\s+/g, ' ').trim().slice(0, 60), currency: cur, count: mine.length });
       });
       check = { state: parts.every(x => x.state === 'ok') ? 'ok' : parts.some(x => x.state === 'mismatch') ? 'mismatch' : 'no-total',
@@ -751,6 +757,16 @@
       : !stats.dateLines ? 'no_dates'
       : 'no_amounts_in_columns';
     return { kind, rows, summary, check, warnings, diagnosis, issuer: detectIssuer(allText.join('\n')) };
+  }
+
+  // the currency of a bank account from its title; from the text above the table only when it names the account itself
+  // ("Caja de ahorro en dólares", "Cuenta en U$S", "Resumen de dólares", "Moneda: USD"), not a "U$S 0,00" balance of another one
+  function acctCurrency(text, strict) {
+    const t = String(text || '');
+    if (!strict) return /u\$s|us\$|usd|d[oó]lar/i.test(t) ? 'USD' : /\beur|euro/i.test(t) ? 'EUR' : null;
+    if (/\b(?:caja\s+de\s+ahorros?|cuenta(?:\s+corriente)?|c\.?\s?a\.?|cc|resumen)\s+(?:en\s+|de\s+)?(?:d[oó]lares|u\$s|us\$|usd)\b|\bmoneda:?\s*(?:usd|u\$s|d[oó]lar)/i.test(t)) return 'USD';
+    if (/\b(?:caja\s+de\s+ahorros?|cuenta(?:\s+corriente)?|resumen)\s+(?:en\s+|de\s+)?euros?\b|\bmoneda:?\s*(?:eur|euro)/i.test(t)) return 'EUR';
+    return null;
   }
 
   // Bank account: every running balance must follow from the one before it, and the last one must be the closing balance.
@@ -853,10 +869,12 @@
   function percepciones(rows) {
     const months = new Map(), lines = [];
     const month = ym => { if (!months.has(ym)) months.set(ym, { ym, percepciones: 0, devoluciones: 0, neto: 0, iva4240: 0, iibb: 0 }); return months.get(ym); };
-    const charges = [], refunds = [], usdPaid = [];
+    const charges = [], refunds = [], usdPaid = [], otherCur = [];
     for (const r of rows) {
       const kind = taxKind(r.desc);
       if (!kind) { if (r.type === 'pago' && r.usd < 0 && r.date) usdPaid.push(r.date); continue; }   // "SU PAGO EN USD": for the note below
+      // a line of an account in dollars (or euros) is not in pesos: it is listed apart, never summed
+      if (r.cur && r.cur !== 'ARS') { otherCur.push({ date: r.date, desc: r.desc, kind, cur: r.cur, amount: r.debit != null ? Math.abs(r.debit) : r.credit != null ? -Math.abs(r.credit) : -(r.amount || 0), file: r.file }); continue; }
       let v = pesosCharged(r); if (v == null) continue;
       const refund = DEV_RE.test(r.desc) || v < 0;
       v = refund ? -Math.abs(v) : Math.abs(v);
@@ -915,7 +933,7 @@
     }
     return { months: list, lines, total: { percepciones: sum('percepciones'), devoluciones: sum('devoluciones'), neto: sum('neto'), iva4240: sum('iva4240'), iibb: sum('iibb'),
       anteriores: r2(refunds.filter(d => d.earlier).reduce((a, d) => a + d.pesos, 0)), pendiente, pendienteYm: pendiente > 0.011 ? lastYm : null,
-      sinDevolucion, sinDevolucionYm: [...new Set(unpaid.map(c => c.ym))].sort(), repetidas: [...dup.values()] } };
+      sinDevolucion, sinDevolucionYm: [...new Set(unpaid.map(c => c.ym))].sort(), repetidas: [...dup.values()] }, otraMoneda: otherCur };
   }
 
   // words read by character recognition (Tesseract blocks, from a page drawn at `scale`) as the text items of a PDF page:
