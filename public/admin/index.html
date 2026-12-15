@@ -29,7 +29,7 @@
   <div id="dash" hidden>
     <p class="artnote" id="dashMsg" role="alert" hidden></p>
     <section class="kpis" id="kpis"></section>
-    <p class="notice">Statistics leave out your own visits (marked <span class="badge warn">you</span> in the tables) and automated ones (<span class="badge">bot</span>: crawlers, scanners, link previews, cloud servers; hover the badge for the reason). The site lives on another address than this panel, so mark each of your browsers and phones once: <a href="https://renglon.com.ar/#soy-yo" target="_blank" rel="noopener">open renglon.com.ar as me</a>.</p>
+    <p class="notice">Statistics leave out your own visits (marked <span class="badge warn">you</span> in the tables) and automated ones (<span class="badge">bot</span>: crawlers, scanners, link previews, headless or scripted browsers, cloud servers; hover the badge for the reason, and see "Automated visits" below). The site lives on another address than this panel, so mark each of your browsers and phones once: <a href="https://renglon.com.ar/#soy-yo" target="_blank" rel="noopener">open renglon.com.ar as me</a>.</p>
 
     <section class="card">
       <div class="row rowshead"><h2>Funnel (7 days, unique visits)</h2><span class="tag">Sample files excluded from "Converted"</span></div>
@@ -86,7 +86,7 @@
     <section class="card">
       <div class="row rowshead"><h2>Processed files (7 days)</h2><span class="tag">No file names or amounts are ever collected</span></div>
       <div class="tablewrap"><table>
-        <thead><tr><th>Time</th><th>Country</th><th>Banco</th><th>Result</th><th>Error</th><th class="n">Size KB</th><th class="n">Pages</th><th class="n">Rows</th><th class="n">To review</th><th class="n">Sections OK</th><th class="n">ms</th><th>Downloaded</th><th>Totals match?</th></tr></thead>
+        <thead><tr><th>Time</th><th>Country</th><th>Banco</th><th>Result</th><th>Error</th><th class="n">Size KB</th><th class="n">Pages</th><th class="n">Rows</th><th class="n">To review</th><th class="n">Sections OK</th><th class="n">ms</th><th>Browser</th><th>Downloaded</th><th>Totals match?</th></tr></thead>
         <tbody id="files"></tbody>
       </table></div>
     </section>
@@ -111,6 +111,8 @@
       <section class="card"><h2>Banks and cards (7 days)</h2><ul class="list" id="brokers"></ul></section>
       <section class="card"><h2>Traffic sources (7 days)</h2><ul class="list" id="refs"></ul></section>
       <section class="card"><h2>Devices (7 days)</h2><ul class="list" id="devices"></ul></section>
+      <section class="card"><h2>Browsers (7 days)</h2><p class="tag">People only, one count per visit</p><ul class="list" id="browsers"></ul></section>
+      <section class="card"><h2>Automated visits (7 days)</h2><p class="tag" id="botSummary"></p><ul class="list" id="bots"></ul></section>
       <section class="card"><h2>Script errors (7 days)</h2><ul class="list" id="jserrors"></ul></section>
     </div>
     <p class="notice"><button class="linkbtn" id="logout">Forget key on this device</button></p>

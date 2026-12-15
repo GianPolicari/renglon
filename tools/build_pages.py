@@ -583,14 +583,14 @@ def privacy():
   <h2>Datos anónimos de uso que sí guardamos</h2>
   <ul>
     <li>País, que deduce nuestro proveedor a partir de la conexión. La dirección IP se usa unos segundos para limitar abusos y no se guarda.</li>
-    <li>Hora, página visitada, tipo de navegador y de dispositivo (computadora, tablet o celular).</li>
+    <li>Hora, página visitada, navegador y su versión, sistema operativo y tipo de dispositivo (computadora, tablet o celular), y si tocaste, hiciste clic o te moviste en la página (solo eso, no dónde ni qué).</li>
     <li>De dónde llegaste: una categoría (por ejemplo buscador, asistente de IA, redes o directo), el dominio del sitio que tenía el link (por ejemplo reddit.com, nunca la dirección completa) y la etiqueta de campaña del link, si la tiene.</li>
     <li>Por cada conversión: si salió bien o el tipo de error, el banco o tarjeta detectado, la cantidad de páginas y de movimientos, si los saldos cerraron, el tamaño del archivo y el tiempo que tardó.</li>
     <li>Si bajaste el resultado, en qué formato, y tu respuesta a "¿Los saldos coinciden con tu resumen?".</li>
     <li>Si apretaste "Compartir" en el total de percepciones, y si fue por WhatsApp o como imagen. Nunca el importe.</li>
     <li>Un identificador al azar para cada archivo que convertís, para unir los pasos de una misma conversión. No sale del archivo.</li>
     <li>Un identificador al azar de la pestaña del navegador, que se borra al cerrarla, y una marca de "ya visitó" sin identificador.</li>
-    <li>Si la visita parece hecha por un programa automático (un robot) y por qué: el navegador avisa que lo controla un programa, se presenta como robot o se conecta desde una red de servidores. El nombre de esa red se mira en el momento y no se guarda.</li>
+    <li>Si la visita parece hecha por un programa automático (un robot) y por qué: el navegador avisa que lo controla un programa, se presenta como robot, muestra señales de no tener pantalla ni idiomas, le faltan datos que todo navegador manda o se conecta desde una red de servidores. El nombre de esa red se mira en el momento y no se guarda.</li>
     <li>Si la página tiene un error: solo el tipo de error, nunca su mensaje ni tus datos.</li>
     <li>Si elegís mandar el diseño de un resumen que no se pudo leer: las palabras de los títulos de las columnas, todas las demás palabras cambiadas por T y todos los números por 9, y la posición de cada valor en la página. Nunca nombres, descripciones ni importes. Antes de mandarlo ves exactamente qué se manda.</li>
   </ul>

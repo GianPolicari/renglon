@@ -9,7 +9,15 @@
     clear() { try { sessionStorage.removeItem(KEY_NAME); localStorage.removeItem(KEY_NAME); } catch (e) {} },
   };
   const OUTCOME_CLASS = { ok: 'ok', mismatch: 'warn', no_rows: 'warn' };
-  const BOT_WHY = { auto: 'remote-controlled browser', ua: 'crawler or tool User-Agent', dc: 'cloud / hosting network' };
+  const BOT_WHY = { auto: 'remote-controlled browser (navigator.webdriver)', ua: 'crawler or tool User-Agent', headless: 'headless or faked browser (no languages, no screen, no window.chrome or HeadlessChrome)',
+    hdr: 'missing headers every browser sends (Accept-Language, Sec-Fetch-Mode)', dc: 'cloud / hosting network' };
+  const BOT_SHORT = { auto: 'Remote-controlled browser', ua: 'Says it is a crawler or tool', headless: 'Headless or faked browser', hdr: 'Missing browser headers', dc: 'From a cloud / hosting network' };
+  const BROWSER = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox', safari: 'Safari', opera: 'Opera', samsung: 'Samsung Internet', yandex: 'Yandex', vivaldi: 'Vivaldi', brave: 'Brave',
+    chrome_ios: 'Chrome (iPhone)', firefox_ios: 'Firefox (iPhone)', edge_ios: 'Edge (iPhone)', gsa: 'Google app', webview: 'App web view (Android)',
+    instagram: 'Instagram in-app', facebook: 'Facebook in-app', tiktok: 'TikTok in-app', linkedin: 'LinkedIn in-app', whatsapp: 'WhatsApp in-app', telegram: 'Telegram in-app', bot: 'Bot', other: 'Other', unknown: 'Unknown' };
+  const OS = { windows: 'Windows', macos: 'macOS', ios: 'iOS', android: 'Android', linux: 'Linux', chromeos: 'ChromeOS', other: 'other OS', unknown: 'unknown OS' };
+  // "Chrome 131 · Windows"; rows saved before the browser was kept show the old family name
+  const browserLabel = e => e.browser ? `${BROWSER[e.browser] || e.browser}${e.browser_ver ? ' ' + e.browser_ver : ''} · ${OS[e.os] || e.os || '?'}` : (e.ua || '');
   function botBadge(why) { const b = el('span', 'bot', 'badge'); b.title = BOT_WHY[why] || why; return b; }
   // flag, code and country name in the browser's language ("🇸🇰 SK · Eslovaquia"); Cloudflare sends XX or T1 when it can't tell
   let regionName = cc => cc;
@@ -121,7 +129,7 @@
       tr.append(el('td', e.rows ?? '', 'n'));
       tr.append(el('td', e.sections != null ? `${e.sections_ok}/${e.sections}` : '', 'n'));
       tr.append(el('td', e.ms ?? '', 'n'));
-      tr.append(el('td', e.ua || ''));
+      tr.append(el('td', browserLabel(e)));
       frag.append(tr);
     }
     tb.prepend(frag);
@@ -174,7 +182,7 @@
     try {
       const { files } = await api('/api/admin/files');
       const tb = $('#files'); tb.replaceChildren();
-      if (!files.length) { const tr = el('tr'); const td = el('td', 'No files yet'); td.colSpan = 13; tr.append(td); tb.append(tr); return; }
+      if (!files.length) { const tr = el('tr'); const td = el('td', 'No files yet'); td.colSpan = 14; tr.append(td); tb.append(tr); return; }
       for (const f of files) {
         const tr = el('tr');
         tr.append(el('td', new Date(f.ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
@@ -182,7 +190,7 @@
         tr.append(ctd, el('td', f.broker || ''));
         const res = el('td'); if (f.outcome) res.append(el('span', f.outcome, 'badge ' + (OUTCOME_CLASS[f.outcome] || 'bad'))); tr.append(res);
         tr.append(el('td', f.error || ''), el('td', f.size_kb ?? '', 'n'), el('td', f.pages ?? '', 'n'), el('td', f.rows ?? '', 'n'), el('td', f.flagged ?? '', 'n'),
-          el('td', f.sections != null ? `${f.sections_ok}/${f.sections}` : '', 'n'), el('td', f.ms ?? '', 'n'), el('td', f.downloads || 'no'));
+          el('td', f.sections != null ? `${f.sections_ok}/${f.sections}` : '', 'n'), el('td', f.ms ?? '', 'n'), el('td', browserLabel(f)), el('td', f.downloads || 'no'));
         const yn = (v, good) => el('span', v === good ? 'yes' : 'no', 'badge ' + (v === good ? 'ok' : 'bad'));
         const tf = el('td'); if (f.totals_feedback) tf.append(yn(f.totals_feedback, 'totals_match')); tr.append(tf);
         tb.append(tr);
@@ -221,6 +229,13 @@
       });
       list('#refs', s.refs, r => r.ref, r => r.n);
       list('#devices', s.devices, r => r.device, r => r.n);
+      list('#browsers', s.browsers || [], r => `${BROWSER[r.browser] || r.browser} · ${OS[r.os] || r.os}`, r => r.n);
+      const bots = s.bots || [], botTotal = bots.reduce((a, b) => a + b.n, 0), h = s.human || {};
+      const people = h.visits || 0, all = people + botTotal;
+      $('#botSummary').textContent = all ? `${botTotal} of ${all} visits (${Math.round(100 * botTotal / all)}%) were automated and are left out of the statistics. `
+        + `Of the ${people} visits by people, ${h.engaged || 0} (${people ? Math.round(100 * (h.engaged || 0) / people) : 0}%) tapped, clicked, typed or scrolled.` : 'No visits in the last 7 days.';
+      list('#bots', bots.length ? bots : [{ bot: null, n: '' }], r => r.bot ? BOT_SHORT[r.bot] || r.bot : 'None in the last 7 days', r => r.n);
+      for (const li of $('#bots').children) { const r = bots[[...$('#bots').children].indexOf(li)]; if (r && r.bot) li.title = BOT_WHY[r.bot] || r.bot; }
       list('#jserrors', s.jserrors, r => r.error || 'unknown', r => r.n);
     } catch (e) { if (e.message === 'unauthorized') logout('That key was not accepted.'); }
   }

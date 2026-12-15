@@ -13,7 +13,7 @@ import { logCrawl, scanMentions, pingIndexNow, adminVisibility, adminVisibilityP
 
 const MAX_BODY = 2048;                 // bytes per event
 const DAILY_EVENT_CAP = 50000;         // hard stop to stay far inside the D1 free tier
-const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share']);
+const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share', 'engage']);   // engage: first tap, click, key or scroll of a page view
 const OUTCOMES = new Set(['ok', 'mismatch', 'no_total', 'no_rows', 'no_text', 'error', 'password', 'too_large', 'too_many_pages', 'timeout', 'not_pdf', 'too_much_text', 'ocr_load']);
 // kind of statement: bank account or credit card
 const SOFTWARE = new Set(['cuenta', 'tarjeta', 'other']);
@@ -25,7 +25,7 @@ const REF_SOURCES = new Set(['direct', 'google', 'bing', 'duckduckgo', 'reddit',
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 const FEEDBACK = new Set(['totals_match', 'totals_differ']);
 // columns added after the first release; created on the fly if missing
-const EXTRA_COLUMNS = { sid: 'TEXT', fid: 'TEXT', ref: 'TEXT', utm: 'TEXT', device: 'TEXT', flagged: 'INTEGER', repeat_visit: 'INTEGER', feedback: 'TEXT', owner: 'INTEGER', bot: 'TEXT', ref_host: 'TEXT' };
+const EXTRA_COLUMNS = { sid: 'TEXT', fid: 'TEXT', ref: 'TEXT', utm: 'TEXT', device: 'TEXT', flagged: 'INTEGER', repeat_visit: 'INTEGER', feedback: 'TEXT', owner: 'INTEGER', bot: 'TEXT', ref_host: 'TEXT', browser: 'TEXT', browser_ver: 'INTEGER', os: 'TEXT', sig: 'INTEGER' };
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS rs_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -175,6 +175,25 @@ function browserFamily(ua) {
   return 'other';
 }
 
+// Browser, its major version and the operating system, from the User-Agent (kept as these three words, never the string).
+// In-app browsers (Instagram, Facebook, TikTok…) and the iPhone versions of Chrome, Firefox and Edge are told apart from
+// the browsers they are built on. Order matters: most of them also say "Chrome" or "Safari".
+const BROWSERS = [
+  ['instagram', /Instagram/], ['facebook', /FBAN|FBAV|FB_IAB/], ['tiktok', /musical_ly|TikTok|BytedanceWebview/i], ['linkedin', /LinkedInApp/],
+  ['whatsapp', /WhatsApp/], ['telegram', /Telegram/], ['gsa', /\bGSA\/(\d+)/], ['chrome_ios', /CriOS\/(\d+)/], ['firefox_ios', /FxiOS\/(\d+)/], ['edge_ios', /EdgiOS\/(\d+)/],
+  ['opera', /OPR\/(\d+)|Opera\/(\d+)/], ['samsung', /SamsungBrowser\/(\d+)/], ['yandex', /YaBrowser\/(\d+)/], ['vivaldi', /Vivaldi\/(\d+)/],
+  ['edge', /Edg(?:e|A)?\/(\d+)/], ['firefox', /Firefox\/(\d+)/], ['webview', /; wv\).*Chrome\/(\d+)/], ['chrome', /(?:Headless)?Chrome\/(\d+)/], ['safari', /Version\/(\d+)[.\d]* (?:Mobile\/\S+ )?Safari\//],
+];
+const OSES = [['ios', /iPhone|iPad|iPod/], ['android', /Android/], ['chromeos', /CrOS/], ['windows', /Windows/], ['macos', /Mac OS X|Macintosh/], ['linux', /Linux|X11/]];
+function parseUA(ua) {
+  if (!ua) return { browser: 'unknown', ver: null, os: 'unknown' };
+  let browser = 'other', ver = null;
+  for (const [name, re] of BROWSERS) { const m = ua.match(re); if (m) { browser = name; const v = m.slice(1).find(Boolean); ver = v ? Math.min(Number(v), 999) : null; break; } }
+  if (browser === 'other' && /bot|crawl|spider/i.test(ua)) browser = 'bot';
+  const os = (OSES.find(([, re]) => re.test(ua)) || ['other'])[0];
+  return { browser, ver, os };
+}
+
 // Why a visit looks automated, or null for a person. Only events sent by the page's own script reach here,
 // so these are programs that run JavaScript: crawlers, link previewers, uptime and security scanners.
 //   'auto'   the browser says it is remote-controlled (navigator.webdriver: Puppeteer, Playwright, Selenium)
@@ -183,9 +202,19 @@ function browserFamily(ua) {
 // Cloudflare, Akamai and Fastly are left out of 'dc' on purpose: iCloud Private Relay sends real Safari users through them.
 const BOT_UA = /bot\b|bot\/|crawl|spider|slurp|scan|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|facebookexternalhit|embedly|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|undici|scrapy|phantom|puppeteer|playwright|selenium/i;
 const DATACENTER = /google|amazon|aws|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai connected cloud|oracle|alibaba|tencent|huawei cloud|vultr|choopa|contabo|leaseweb|scaleway|m247|datacamp|cdn77|colocrossing|hostinger|ionos|hostroyale|psychz|quadranet|servers\.com|g-core|gcore|constant|online s\.a\.s|netcup|hostwinds|interserver|limestone|tzulo|censys|shodan|internet measurement|palo alto|stark industries|pfcloud|aeza|kamatera|ipxo|dataforseo|semrush|ahrefs/i;
+//   'headless' the page itself saw signs of a scripted browser (sig, see telemetry.js): no languages, "HeadlessChrome"
+//              among its brands, a Chrome without window.chrome, a screen of 0×0
+//   'hdr'    the request lacks headers every current browser sends with fetch(): Accept-Language, or Sec-Fetch-Mode from
+//            Chrome/Edge 80+, Firefox 90+ and Safari 17+ (a script calling the address directly)
+//   'dc'     the connection comes from a cloud or hosting network, where people do not browse from
 function botReason(request, e) {
   if (e.wd === 1) return 'auto';
-  if (BOT_UA.test(request.headers.get('User-Agent') || '')) return 'ua';
+  const ua = request.headers.get('User-Agent') || '';
+  if (BOT_UA.test(ua)) return 'ua';
+  if (Number.isInteger(e.sig) && e.sig > 0) return 'headless';
+  const { browser, ver } = parseUA(ua);
+  const fetchMeta = (browser === 'chrome' || browser === 'edge') ? ver >= 80 : browser === 'firefox' ? ver >= 90 : browser === 'safari' ? ver >= 17 : false;
+  if (!request.headers.get('Accept-Language') || (fetchMeta && !request.headers.get('Sec-Fetch-Mode'))) return 'hdr';
   const org = (request.cf && request.cf.asOrganization) || '';
   if (DATACENTER.test(org)) return 'dc';
   return null;
@@ -250,6 +279,8 @@ async function handleEvent(request, env) {
     format: pick(e.format, FORMATS),
     version: (typeof e.version === 'string' && /^[0-9a-z.\-]{1,16}$/.test(e.version)) ? e.version : null,
     ua: browserFamily(request.headers.get('User-Agent')),
+    ...(({ browser, ver, os }) => ({ browser: e.br === 1 && browser === 'chrome' ? 'brave' : browser, browser_ver: ver, os }))(parseUA(request.headers.get('User-Agent'))),
+    sig: int(e.sig, 255),
     sid: rid(e.sid),
     fid: rid(e.fid),
     ref: pick(e.ref, REF_SOURCES),
@@ -363,7 +394,7 @@ async function handleAdmin(request, env, path) {
   if (path === '/api/admin/files') {
     const week = Date.now() - 7 * 86400000;
     const { results } = await db.prepare(`SELECT c.id, c.ts, c.country, c.broker, c.outcome, c.error, c.pages, c.rows, c.sections, c.sections_ok,
-        c.flagged, c.ms, c.size_kb, c.ua, c.device, c.software, c.owner, c.bot,
+        c.flagged, c.ms, c.size_kb, c.ua, c.browser, c.browser_ver, c.os, c.device, c.software, c.owner, c.bot,
         (SELECT GROUP_CONCAT(DISTINCT d.format) FROM rs_events d WHERE d.type='download' AND d.fid=c.fid AND c.fid IS NOT NULL) AS downloads,
         (SELECT f.feedback FROM rs_events f WHERE f.type='feedback' AND f.fid=c.fid AND c.fid IS NOT NULL AND f.feedback LIKE 'totals%' ORDER BY f.id DESC LIMIT 1) AS totals_feedback
       FROM rs_events c WHERE c.type='convert' AND c.ts>=? ORDER BY c.id DESC LIMIT 300`).bind(week).all();
@@ -386,7 +417,13 @@ async function handleAdmin(request, env, path) {
     const refs = (await db.prepare(`SELECT COALESCE(ref,'unknown') AS ref, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='view' AND ts>=? GROUP BY 1 ORDER BY n DESC LIMIT 12`).bind(week).all()).results;
     const devices = (await db.prepare(`SELECT COALESCE(device,'unknown') AS device, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='view' AND ts>=? GROUP BY 1 ORDER BY n DESC`).bind(week).all()).results;
     const jserrors = (await db.prepare(`SELECT error, COUNT(*) AS n FROM rs_ext WHERE type='jserror' AND ts>=? GROUP BY error ORDER BY n DESC LIMIT 10`).bind(week).all()).results;
-    return json({ funnel: r, refs, devices, jserrors });
+    // browsers and systems of people (owner and automated visits left out), one count per visit
+    const browsers = (await db.prepare(`SELECT COALESCE(browser, ua, 'unknown') AS browser, COALESCE(os, 'unknown') AS os, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='view' AND ts>=? GROUP BY 1, 2 ORDER BY n DESC LIMIT 20`).bind(week).all()).results;
+    // automated visits by reason, from every event (rs_ext leaves them out), and how many visits of people did anything
+    const bots = (await db.prepare(`SELECT bot, COUNT(DISTINCT sid) AS n FROM rs_events WHERE type='view' AND bot IS NOT NULL AND COALESCE(owner, 0) = 0 AND ts>=? GROUP BY bot ORDER BY n DESC`).bind(week).all()).results;
+    const human = await db.prepare(`SELECT COUNT(DISTINCT CASE WHEN type='view' THEN sid END) AS visits,
+        COUNT(DISTINCT CASE WHEN type IN ('engage', 'select', 'convert', 'download', 'share', 'feedback') THEN sid END) AS engaged FROM rs_ext WHERE ts>=? AND sid IS NOT NULL`).bind(week).first();
+    return json({ funnel: r, refs, devices, jserrors, browsers, bots, human });
   }
   return json({ error: 'not_found' }, 404);
 }
