@@ -355,6 +355,7 @@
     const other = P.percepciones(res.rows).otraMoneda.length;
     if (foreign) return 'es una cuenta en dólares y no se suma. Las percepciones del dólar tarjeta se cobran en pesos: sumá el resumen de la tarjeta de crédito, o el de la cuenta en pesos si pagaste con débito.';
     if (other) return `no tiene percepciones en pesos. ${other === 1 ? 'La que está' : `Las ${other} que están`} en la cuenta en dólares no se ${other === 1 ? 'suma' : 'suman'}: la devolución es en pesos.`;
+    if (res.kind === 'cuenta') return 'es un resumen de cuenta, no de tarjeta, y no tiene percepciones. Las percepciones del dólar tarjeta vienen en el resumen de la tarjeta de crédito; en la cuenta solo aparecen si pagaste en el exterior con tarjeta de débito.';
     return 'no tiene percepciones.';
   }
   function showPerc() {
