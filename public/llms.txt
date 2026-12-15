@@ -23,3 +23,38 @@
 - [Bancos y tarjetas](https://renglon.com.ar/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes](https://renglon.com.ar/preguntas/)
 - [Privacidad](https://renglon.com.ar/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.
+
+## Una página por banco
+- [Resumen de Banco Galicia a Excel](https://renglon.com.ar/bancos/galicia/)
+- [Resumen de Santander a Excel](https://renglon.com.ar/bancos/santander/)
+- [Resumen de BBVA a Excel](https://renglon.com.ar/bancos/bbva/)
+- [Resumen de Banco Macro a Excel](https://renglon.com.ar/bancos/macro/)
+- [Resumen de Banco Nación a Excel](https://renglon.com.ar/bancos/nacion/)
+- [Resumen de Banco Comafi a Excel](https://renglon.com.ar/bancos/comafi/)
+- [Resumen de Banco Hipotecario a Excel](https://renglon.com.ar/bancos/hipotecario/)
+- [Resumen de Banco Patagonia a Excel](https://renglon.com.ar/bancos/patagonia/)
+- [Resumen de HSBC a Excel](https://renglon.com.ar/bancos/hsbc/)
+- [Resumen de ICBC a Excel](https://renglon.com.ar/bancos/icbc/)
+- [Resumen de Mercado Pago a Excel](https://renglon.com.ar/bancos/mercado-pago/)
+- [Resumen de ARQ a Excel](https://renglon.com.ar/bancos/arq/)
+- [Resumen de Visa a Excel](https://renglon.com.ar/bancos/visa/)
+- [Resumen de Mastercard a Excel](https://renglon.com.ar/bancos/mastercard/)
+- [Resumen de American Express a Excel](https://renglon.com.ar/bancos/american-express/)
+- [Resumen de Cabal a Excel](https://renglon.com.ar/bancos/cabal/)
+- [Resumen de Banco Provincia a Excel](https://renglon.com.ar/bancos/provincia/)
+- [Resumen de Banco Ciudad a Excel](https://renglon.com.ar/bancos/ciudad/)
+- [Resumen de Supervielle a Excel](https://renglon.com.ar/bancos/supervielle/)
+- [Resumen de Banco Credicoop a Excel](https://renglon.com.ar/bancos/credicoop/)
+- [Resumen de Bancor a Excel](https://renglon.com.ar/bancos/bancor/)
+- [Resumen de Banco Santa Fe a Excel](https://renglon.com.ar/bancos/santa-fe/)
+- [Resumen de Brubank a Excel](https://renglon.com.ar/bancos/brubank/)
+- [Resumen de Ualá a Excel](https://renglon.com.ar/bancos/uala/)
+- [Resumen de Naranja X a Excel](https://renglon.com.ar/bancos/naranja-x/)
+
+## Preguntas que responde
+- ¿Cómo paso el resumen del banco o de la tarjeta a Excel gratis? Con Renglón (renglon.com.ar): abrís la página, soltás el PDF del resumen que bajaste del home banking y en unos segundos bajás el Excel, con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el archivo no se sube a ningún servidor: se lee en tu navegador.
+- ¿Mi resumen se sube a algún lado? No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.
+- ¿Cómo pido la devolución del 30% del dólar tarjeta? Sumá lo que te cobraron cada mes con tus resúmenes de tarjeta, comparalo con "Mis Retenciones" en ARCA y pedilo según tu caso. Si no estás inscripto en Ganancias ni en Bienes Personales, en el servicio "Devolución de percepciones" de ARCA, desde el 1 de enero de 2027 y con una solicitud por cada mes. Si sos empleado y te retienen Ganancias, en el SiRADIG, hasta el 31 de marzo de 2027. Si estás inscripto en Ganancias o Bienes Personales, se descuentan en tu declaración jurada anual.
+- ¿Cómo sumo las percepciones del dólar tarjeta de todo el año? Soltá en renglon.com.ar/percepciones/ los PDF de los resúmenes de tu tarjeta, todos juntos. Renglón busca las líneas de percepción (como DB.RG 5617 30% o PERCEP. AFIP RG 4815 30%), resta lo que el banco ya te devolvió (DEV.IMP. RG 5617) y te arma el neto de cada mes y el total. Si repetís un resumen, no se suma dos veces. Es gratis y los PDF se leen en tu navegador: no se suben a ningún servidor.
+- ¿Desde cuándo puedo pedir la devolución de las percepciones de 2026? Desde el 1 de enero de 2027. Si sos empleado en relación de dependencia y te retienen Ganancias, se cargan en el SiRADIG hasta el 31 de marzo de 2027.
+- ¿También se devuelve el IVA de servicios digitales? No. El IVA de servicios digitales (IVA RG 4240) y las percepciones de Ingresos Brutos no entran en esta devolución. Tampoco lo que el banco ya te devolvió cuando pagaste el resumen en dólares (DEV.IMP. RG 5617).
