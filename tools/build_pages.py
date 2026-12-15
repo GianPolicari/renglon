@@ -161,6 +161,34 @@ def bank_card(b, compact=False):
 def bank_grid(items, compact=False):
     return f'<div class="bgrid{" compact" if compact else ""}">' + ''.join(bank_card(b, compact) for b in items) + '</div>'
 
+def bank_faq(b, noun):
+    """Questions people ask a search engine or an AI assistant about this bank, answered in the first sentence."""
+    the = 'la ' if b.get('card') else ''
+    status = {'real': ' '.join(b['tested']),
+              'shape': ' '.join(b['tested']) + ' Si el tuyo no sale bien, podés mandarnos solo su diseño, sin tus datos, desde la misma página.',
+              'pending': f'Todavía no lo probamos con un resumen de {b["name"]}: puede funcionar igual, porque {NAME} lee los títulos de las columnas en lugar de usar una plantilla fija.'}[b['level']]
+    qs = [(f'¿Cómo paso el resumen de {the}{noun} a Excel?',
+           f'Con {NAME}: bajá el PDF del resumen desde el home banking, soltalo en renglon.com.ar/bancos/{b["slug"]}/ y bajá el Excel (.xlsx) o el .csv, '
+           f'con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el PDF se lee en tu navegador: no se sube a ningún servidor. {status}'),
+          (f'¿Es seguro pasar el resumen de {b["short"]} a Excel con {NAME}?',
+           'El PDF no se sube: se abre y se convierte dentro de tu navegador, así que no vemos nombres, números de cuenta, CBU ni importes. '
+           'Para comprobarlo, cargá la página, cortá internet y convertí el resumen: funciona igual. Revisá siempre el Excel contra el resumen original.')]
+    if b.get('card') or any('arjeta' in t for t in b['tested']):
+        qs.append((f'¿Sirve para sumar las percepciones del dólar tarjeta de {b["short"]}?',
+                   f'Sí, si el resumen de la tarjeta trae las percepciones a cuenta de Ganancias (por ejemplo "DB.RG 5617 30%"). En renglon.com.ar/percepciones/ soltás los resúmenes del año '
+                   'y te arma el neto de cada mes, restando lo que el banco ya te devolvió, para comparar con "Mis Retenciones" en ARCA antes de pedir la devolución.'))
+    return qs
+
+def faq_ld(qs):
+    return {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in qs]}
+
+def faq_section(title, qs):
+    items = ''.join(f'\n    <details><summary>{html.escape(q)}</summary><p>{html.escape(a)}</p></details>' for q, a in qs)
+    return f'''
+  <section class="step faq">
+    <h2>{title}</h2>{items}
+  </section>'''
+
 CARDS_NOTE = 'El resumen de la tarjeta lo arma la procesadora (Prisma, Fiserv o la propia marca), no el banco: una Visa de un banco se parece mucho a la de otro. Si tu banco no está, entrá por tu tarjeta.'
 
 def bank_pages():
@@ -177,6 +205,7 @@ def bank_pages():
                      reads=['Si es el resumen de una tarjeta Visa o Mastercard de este banco, suele tener el mismo diseño que las de otros bancos: mirá las páginas de esas tarjetas.',
                             'Si trae varias cuentas (pesos, dólares, cuenta corriente), cada una se controla por separado.',
                             'Si no se puede leer, mandanos solo su diseño desde esta página y lo sumamos.'])
+        qs = bank_faq(b, noun)
         same = [o for o in BANKS if o['slug'] != b['slug'] and bool(o.get('card')) == bool(b.get('card'))]
         extra = f'''
   <section class="step bank">
@@ -186,7 +215,7 @@ def bank_pages():
     <h3>{'Qué tener en cuenta' if b['level'] == 'pending' else 'Qué tiene en cuenta'}</h3>
     <ul>{''.join(f'<li>{html.escape(t)}</li>' for t in b['reads'])}</ul>
     <p>{'' if b['level'] == 'pending' else 'Los resúmenes cambian de diseño con el tiempo. Si el tuyo no sale bien, podés mandarnos solo su diseño, sin tus datos, desde esta misma página. '}{NAME} no está vinculado con {b["name"]}.</p>
-  </section>
+  </section>{faq_section('Preguntas frecuentes', qs)}
   <section class="step">
     <h2>{'Otras tarjetas' if b.get('card') else 'Otros bancos y billeteras'}</h2>
     {bank_grid(same, compact=True)}
@@ -195,7 +224,7 @@ def bank_pages():
         page(f'bancos/{b["slug"]}', f'Resumen de {noun} a Excel, gratis | {NAME}',
              f'Pasá el resumen PDF de tu {noun} a Excel con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
              converter(h1, lede, extra), f'/bancos/{b["slug"]}', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
-             ld=[crumbs(('Inicio', '/'), ('Bancos y tarjetas', '/bancos/'), (b['name'], f'/bancos/{b["slug"]}/'))])
+             ld=[faq_ld(qs), crumbs(('Inicio', '/'), ('Bancos y tarjetas', '/bancos/'), (b['name'], f'/bancos/{b["slug"]}/'))])
     banks = [b for b in BANKS if not b.get('card') and b['level'] != 'pending']; cards = [b for b in BANKS if b.get('card')]; pending = [b for b in BANKS if b['level'] == 'pending']
     body = f'''  <h1>Bancos y tarjetas</h1>
   <p class="lede">{NAME} lee los títulos de las columnas del resumen en lugar de usar una plantilla fija, así que también puede andar con bancos que no están acá. Esto es lo que probamos.</p>
@@ -432,11 +461,17 @@ def perc_page():
     </ul>
     <p><a href="/percepciones/devolucion/">Ver la guía completa, con lo que necesitás antes de empezar y los errores comunes</a>.</p>
     <p>{NAME} suma lo que dice el resumen y no es asesoramiento impositivo. Si no sabés si te corresponde la devolución, consultá con un contador.</p>
-  </section>"""
+  </section>{faq_section('Preguntas frecuentes', PERC_FAQ)}"""
     page('percepciones', 'Percepciones del dólar tarjeta: sumalas y pedí la devolución',
          'Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.',
          body, '/percepciones', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/share.js', '/app.js'], tool='perc',
-         ld=[PERC_LD, PERC_VIDEO_LD, crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
+         ld=[PERC_LD, PERC_VIDEO_LD, faq_ld(PERC_FAQ), crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'))])
+
+PERC_FAQ = [
+ ('¿Cómo pido la devolución del 30% del dólar tarjeta?', 'Sumá lo que te cobraron cada mes con tus resúmenes de tarjeta, comparalo con "Mis Retenciones" en ARCA y pedilo según tu caso. Si no estás inscripto en Ganancias ni en Bienes Personales, en el servicio "Devolución de percepciones" de ARCA, desde el 1 de enero de 2027 y con una solicitud por cada mes. Si sos empleado y te retienen Ganancias, en el SiRADIG, hasta el 31 de marzo de 2027. Si estás inscripto en Ganancias o Bienes Personales, se descuentan en tu declaración jurada anual.'),
+ ('¿Cómo sumo las percepciones del dólar tarjeta de todo el año?', 'Soltá en renglon.com.ar/percepciones/ los PDF de los resúmenes de tu tarjeta, todos juntos. Renglón busca las líneas de percepción (como DB.RG 5617 30% o PERCEP. AFIP RG 4815 30%), resta lo que el banco ya te devolvió (DEV.IMP. RG 5617) y te arma el neto de cada mes y el total. Si repetís un resumen, no se suma dos veces. Es gratis y los PDF se leen en tu navegador: no se suben a ningún servidor.'),
+ ('¿Cómo aparecen las percepciones en el resumen de la tarjeta?', 'Suelen figurar como DB.RG 5617 30% (Visa y American Express) o PERCEP. AFIP RG 4815 30% (Mastercard en algunos bancos). La devolución del banco cuando pagaste en dólares aparece como DEV.IMP. RG 5617. El IVA de servicios digitales (IVA RG 4240) y las percepciones de Ingresos Brutos no entran en esta devolución.'),
+]
 
 PERC_LD = {
     '@context': 'https://schema.org', '@type': 'WebApplication', 'name': f'{NAME}: percepciones del dólar tarjeta', 'url': SITE + '/percepciones/',
@@ -638,7 +673,13 @@ def sitemap():
     urls = ['/', '/percepciones/', '/percepciones/devolucion/', '/siradig/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod></url>\n' for u in urls) + '</urlset>\n'
     (ROOT / 'sitemap.xml').write_text(xml)
-    (ROOT / 'robots.txt').write_text(f'User-agent: *\nDisallow: /api/\n\nSitemap: {SITE}/sitemap.xml\n')
+    # AI search and assistant crawlers are welcome: named one by one so a rule meant for them (Cloudflare's, for example) is easy to spot.
+    # A crawler follows only the most specific group that names it, so each group repeats the private paths.
+    private = 'Allow: /\nDisallow: /api/\nDisallow: /admin\n'
+    ai = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User',
+          'Google-Extended', 'Applebot', 'Applebot-Extended', 'Bingbot', 'meta-externalagent', 'DuckAssistBot', 'MistralAI-User', 'CCBot']
+    (ROOT / 'robots.txt').write_text('# Buscadores y asistentes de IA: bienvenidos.\n' + ''.join(f'User-agent: {a}\n' for a in ai) + private
+                                     + '\nUser-agent: *\n' + private + f'\nSitemap: {SITE}/sitemap.xml\n')
 
 def llms():
     """llms.txt: a plain summary of the site for AI assistants (llmstxt.org)."""
@@ -670,6 +711,12 @@ def llms():
 - [Bancos y tarjetas]({SITE}/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes]({SITE}/preguntas/)
 - [Privacidad]({SITE}/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.
+
+## Una página por banco
+{chr(10).join(f'- [Resumen de {b["name"]} a Excel]({SITE}/bancos/{b["slug"]}/)' for b in BANKS)}
+
+## Preguntas que responde
+{chr(10).join(f'- {q} {a}' for q, a in [FAQ[1], FAQ[3], PERC_FAQ[0], PERC_FAQ[1], GUIDE_FAQ[1], GUIDE_FAQ[7]])}
 """
     (ROOT / 'llms.txt').write_text(txt)
 
