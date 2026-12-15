@@ -576,13 +576,21 @@
         catch (e) { const st = $('#status'); st.textContent = 'No se pudo abrir el archivo. Probá elegirlo de nuevo.'; st.dataset.state = 'bad'; if (PERC) { notSummed++; percSkipped.push(`${f.name.replace(/\.pdf$/i, '')}: no se pudo abrir.`); showPerc(); } continue; }
       }
       const out = await handle(buf, f.name, f.size);
-      if (!PERC) continue;
+      if (!PERC) {
+        // this page reads one statement at a time: say so instead of dropping the others without a word
+        const n = (list && list.length) || 0;
+        if (n > 1) { const st = $('#status'); st.textContent += ` Soltaste ${n} archivos y se leyó solo «${f.name}». Pasá los otros de a uno.`; if (st.dataset.state === 'ok') st.dataset.state = 'warn'; }
+        continue;
+      }
       if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
       else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no tiene percepciones.`);
       showPerc();
     }
     if (PERC && files.length > 1) { const st = $('#status'); st.textContent = notSummed ? `Se sumaron ${files.length - notSummed} de ${files.length} archivos: abajo dice por qué no se sumaron los otros.` : `Se leyeron y sumaron los ${files.length} archivos.`; st.dataset.state = notSummed ? 'warn' : 'ok'; }
+    // more than 36 at once: the rest were never read, so the total is short of them
+    const left = ((list && list.length) || 0) - files.length;
+    if (PERC && left > 0) { const st = $('#status'); st.textContent += ` Se leyeron los primeros ${files.length}; faltan ${left}: sumalos en otra tanda.`; st.dataset.state = 'warn'; }
   }
   input.addEventListener('change', async () => { const fs = input.files; await take(fs); input.value = ''; });
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));

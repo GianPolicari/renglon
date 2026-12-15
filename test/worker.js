@@ -191,6 +191,14 @@ print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;scri
     ok(out === 'noformula escaped', 'valid zip and XML, text escaped, a cell starting with = stays text: ' + out);
   }
 
+  // /admin on the public site: the 404 page with its text, not an empty redirect (the assets redirect '/404.html' to '/404')
+  {
+    const assets = { fetch: async req => { const u = new URL(req.url); if (u.pathname === '/404.html') return new Response(null, { status: 307, headers: { Location: '/404' } });
+      return new Response('<!doctype html><html><body>No encontramos esta página</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); } };
+    const r = await W.fetch(new Request('https://renglon.com.ar/admin'), ENV({ ASSETS: assets }), { waitUntil() {} });
+    const t = await r.text();
+    ok(r.status === 404 && /No encontramos/.test(t) && /text\/html/.test(r.headers.get('Content-Type') || '') && !r.headers.get('Location'), '/admin on the public site shows the 404 page, not a blank redirect');
+  }
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   process.exit(fails ? 1 : 0);
 })();

@@ -366,8 +366,10 @@ function withHeaders(res, extra = {}) {
   return out;
 }
 
+// '/404', not '/404.html': with html_handling auto-trailing-slash the assets answer '/404.html' with a redirect to '/404'
+// and no body, which left /admin on the public site as a blank page.
 async function notFound(request, env) {
-  const res = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url), request));
+  const res = await env.ASSETS.fetch(new Request(new URL('/404', request.url), request));
   return withHeaders(new Response(res.body, { status: 404, headers: res.headers }));
 }
 
