@@ -94,6 +94,14 @@
       const ln = lines.length ? lines[lines.length - 1] : null;
       if (ln && Math.abs(ln.y - it.y) <= 2.5) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
     }
+    // amounts drawn a few points off their row's baseline (in a larger font, or centred in their cell): when a line of nothing but
+    // amounts is that close to another and none of their words sit over each other, they are one row
+    const over = (a, b) => a.items.some(p => b.items.some(q => p.x < q.x + (q.w || q.str.length * 4.5) - 1 && q.x < p.x + (p.w || p.str.length * 4.5) - 1));
+    const numbers = ln => ln.items.every(i => i.str.trim().split(/\s+/).every(w => isAmount(w) || /^[-−+]?(?:\$|U\$S|US\$|USD)$|^[-−+]$|^CR$/i.test(w)));
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const a = lines[i], b = lines[i + 1];
+      if (a.y - b.y <= 4.5 && (numbers(a) || numbers(b)) && !over(a, b)) { a.items.push(...b.items); if (b.items.length > a.items.length - b.items.length) a.y = b.y; lines.splice(i + 1, 1); i--; }
+    }
     for (const ln of lines) {
       ln.items.sort((p, q) => p.x - q.x);
       ln.tokens = words(ln.items);
@@ -123,9 +131,13 @@
     for (let i = 0; i < out.length; i++) {
       const t = out[i], n = out[i + 1];
       if (n && /^[+\-−]$/.test(t.s) && n.x - t.r < 10) { const v = signedNumber(n.s); if (v != null) { merged.push({ s: fmtAr(t.s === '+' ? v : -v), x: t.x, r: n.r }); i++; continue; } }
-      if (n && /^[-−]?(?:\$|U\$S|US\$|USD)$/.test(t.s) && isAmount(n.s) && n.x - t.r < 14) { merged.push({ s: t.s + ' ' + n.s, x: t.x, r: n.r, cur: /^[-−]?\$$/.test(t.s) ? 'ARS' : 'USD' }); i++; continue; }
+      // (also "u$s", "U$D" and "ARS", written the way the amount reader takes them: "-ARS 100,00" is "-$ 100,00")
+      const cm = n && /^([-−]?)(\$|ARS|U\$S|U\$D|US\$|USD)$/i.exec(t.s);
+      if (cm && isAmount(n.s) && n.x - t.r < 14) { const ars = /^(\$|ars)$/i.test(cm[2]); merged.push({ s: (/^(\$|U\$S|US\$|USD)$/.test(cm[2]) ? t.s : cm[1] + (ars ? '$' : 'U$S')) + ' ' + n.s, x: t.x, r: n.r, cur: ars ? 'ARS' : 'USD', code: /^ars$/i.test(cm[2]) ? 'ARS' : null }); i++; continue; }
       if (n && isAmount(t.s) && /^[-−]$/.test(n.s) && n.x - t.r < 6) { merged.push({ s: t.s + '-', x: t.x, r: n.r }); i++; continue; }
-      merged.push(t);
+      // "US$9,99" or "$1.234,56" written as one word: the prefix says the currency
+      const gl = isAmount(t.s) && /^[-−(]?\s?(\$|U\$S|US\$|USD)/.exec(t.s);
+      merged.push(gl ? Object.assign({}, t, { cur: gl[1] === '$' ? 'ARS' : 'USD' }) : t);
     }
     // "$   3418207,56   U$S   0,00": a currency label with nothing but space before an amount says which currency it is.
     // Only a hint (summary lines use it when the amount is not under a pesos or dollars heading): rows go by their column.
@@ -138,6 +150,8 @@
       const t = merged[i], n = merged[i + 1];
       if (/^CR\.?$/i.test(n.s) && isAmount(t.s) && !/[-−)]$/.test(t.s) && n.x - t.r < 10) { merged.splice(i, 2, Object.assign({}, t, { s: t.s + '-', r: n.r })); }
     }
+    // "1.234,56CR" written as one word
+    for (let i = 0; i < merged.length; i++) { const m = /^(.*\d)CR\.?$/i.exec(merged[i].s); if (m && isAmount(m[1]) && !/[-−)]$/.test(m[1])) merged[i] = Object.assign({}, merged[i], { s: m[1] + '-' }); }
     return merged;
   }
 
@@ -193,6 +207,8 @@
     return out;
   }
   const MONEY = new Set(['debit', 'credit', 'balance', 'amount', 'ars', 'usd']);
+  const BOX_WORD = /^(vencimiento|vto|venc|cierre|minimo|limite|limites|disponible|pagar|anterior|actual)$/;
+  const PROSE_WORD = /^(de|del|la|las|el|los|en|hasta|que|por|para|con|su|sus|se|y|o|a|al)$/;
   // A heading line names a date column and at least one money column. `above`: the line right above, for headings on two lines.
   function readHeader(line, above) {
     if (line.tokens.some(t => isAmount(t.s))) return null;   // a heading has words, not amounts
@@ -228,6 +244,14 @@
     if (!roles.has('date') && money < 2) return null;      // "PESOS DÓLARES" alone is a heading too
     // "SALDO $  SALDO U$S  PAGO MIN.$" with no date: the summary box at the top of a card statement, not a table of movements
     if (!roles.has('date') && roles.has('balance') && (roles.has('ars') || roles.has('usd'))) return null;
+    // "Fecha de vencimiento  Saldo actual  Pago mínimo", "Vencimiento  Pesos  Dólares": the other boxes above the table name due dates,
+    // closings, minimums and limits, and have no description, voucher, debit or credit column ("Fecha  Comprobante  Débitos
+    // Créditos  Saldo actual" is a table); their values under them are not a movement
+    if (!['desc', 'ref', 'debit', 'credit'].some(r => roles.has(r)) && tokens.some(t => t.s.split(/\s+/).some(w => BOX_WORD.test(norm(w))))) return null;
+    // "…cancelados en pesos hasta la fecha de vencimiento de dicho resumen.": a sentence of the legal text, not headings
+    // (a heading that is a phrase, "Descripción de la operación y comprobante", starts with the name of its column)
+    const prose = c => c.toks.length >= 6 && c.toks.filter(t => PROSE_WORD.test(t.s)).length >= 2 && !(c.toks[0].multi ? roleOfPhrase : roleOf)(c.toks[0].s);
+    if (cells(tokens).some(prose)) return null;
     cols.others = others; cols.joined = joined;
     // "Saldo en $" or "Débitos $" on a bank account: the "$" names the currency, not a pesos column
     if (roles.has('ars') && !roles.has('usd') && (roles.has('debit') || roles.has('credit') || roles.has('balance'))) return keep(cols.filter(c => c.role !== 'ars'));
@@ -265,6 +289,14 @@
     return null;
   }
 
+  // "Saldo al 30/09/2026": the date a balance is at. Printed at the start and at the end, the earlier one is the opening balance
+  function balanceAt(tokens) {
+    for (let k = 0; k + 2 < tokens.length; k++) if (/^saldo$/i.test(tokens[k].s) && /^al$/i.test(tokens[k + 1].s)) { const d = readDate(tokens.slice(k + 2)); return (d && d.iso) || null; }
+    return null;
+  }
+  // a balance line that starts with its date ("30-09-26 SALDO ANTERIOR 1.000,00") in a table with no balance column
+  const BALANCE_LINE_RE = /^(saldo (anterior|inicial|actual|final|total|al)\b|nuevo saldo|total a pagar)/i;
+
   const CURRENCY_CODE = /^(ARS|BRL|USD|EUR|UYU|CLP|MXN|PYG|COP|PEN|BOB|GBP|CAD|AUD|JPY|CNY|CHF)$/;
   const hasLocal = cols => !!(cols && cols.others && cols.others.some(o => /^(equivalente|local)$|^pesos usados/i.test(o.s)));
   // a token that belongs to the local-currency columns: its code or its amount, right of the money column
@@ -272,7 +304,7 @@
     if (!hasLocal(cols)) return false;
     if (CURRENCY_CODE.test(t.s) && !row.localCur) { row.localCur = t.s; return true; }
     const right = Math.max(...cols.filter(c => MONEY.has(c.role)).map(c => c.r));
-    if (isAmount(t.s) && row.local == null && t.x > right) { row.local = parseAmount(t.s); return true; }
+    if (isAmount(t.s) && row.local == null && t.x > right) { row.local = parseAmount(t.s); if (t.code && !row.localCur) row.localCur = t.code; return true; }
     return false;
   }
   const CUOTA_RE = /^(?:c\.?|cuota)?\s?(\d{1,2})\/(\d{1,2})$/i;
@@ -311,7 +343,12 @@
   // ---- main ----------------------------------------------------------------------------------
   // pages: array of pdf.js text item arrays. Returns { kind, rows, summary, check, warnings, issuer }.
   // page-break carry-over lines ("Transporte", "Van", "Vienen") repeat a balance; they are not movements
-  const CARRY_RE = /^(transporte|saldo transporte|a transportar|de transporte|van|vienen|saldo que pasa|saldo que viene)\b/i;
+  const CARRY_RE = /^(transporte|saldo transporte|saldo a transportar|saldo transportado|transportado|a transportar|de transporte|van|vienen|pasan|saldo que pasa|saldo que viene|(sub)?total (de (la )?)?(hoja|p[aá]gina))\b/i;
+  // the card's limits ("Límite de compra 500.000,00", "Disponible para adelantos"), repeated at the top of a page: not a movement
+  const CHARGE_RE = /^(intereses?|int\.|punitorios?|cargos?|comisi[oó]n|iva|impuestos?|percep\S*|sellos|seguro)\b/i;
+  const LIMIT_RE = /^(l[ií]mites?|disponible)\b/i;
+  // a line that names one of the statement's own dates (its period, closing, due date or issue date)
+  const STATEMENT_DATE_RE = /cierre|vencimiento|\bvto\b|per[ií]odo|emisi[oó]n|fecha (del|de) (resumen|extracto)/i;
   const LEADING_DATE = /^\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\s+/;
   function dateOnly(ln) { const d = readDate(ln.tokens); return d && d.used === ln.tokens.length ? d : null; }
 
@@ -331,8 +368,8 @@
 
   function parse(pages) {
     const rows = [], warnings = [], summary = { ars: {}, usd: {} };
-    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, maxIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
-    const allText = [];
+    let cols = null, last = null, latestIso = null, groupDate = null, refIso = null, keyIso = null, lastSubtotalAt = -1, lastDated = null, cierreIso = null, held = null;
+    const allText = [], fullDates = new Set();
     const stats = { headers: 0, dateLines: 0, chars: 0, plain: 0 };   // only to say why nothing was read
     // one statement can hold several accounts (pesos, dollars, checking): each gets its own section and its own check
     const sections = [{ title: '', summary: {}, rows: 0 }];
@@ -341,6 +378,7 @@
     // every opening and closing balance printed on the statement, per currency (a box at the top and the table may both print it)
     const printed = { ars: { opening: [], closing: [] }, usd: { opening: [], closing: [] } };
     const seen = (cur, k, v) => { if (v != null && !printed[cur][k].some(x => near(x, v))) printed[cur][k].push(v); };
+    const balAt = {}, subCount = {};   // the first "Saldo al <date>" read above the table, per currency
     function running() {
       let bal = sec.summary.opening != null ? sec.summary.opening : null;
       for (const r of rows) {
@@ -373,15 +411,32 @@
       // each table keeps its own columns when it goes on over the next page
       if (slot != null) { if (slotCols[slot]) cols = slotCols[slot]; last = null; held = null; }
       const lines = toLines(items);
+      // a page that repeats the headings: what is printed above them (the bank's letterhead, limits, the page number) is not
+      // a movement, nor the rest of the last movement of the page before
+      const firstHead = lines.findIndex((l, i) => readHeader(l, lines[i - 1]));
+      const carried = last;
+      // ...unless the table of the page before goes on above them (a movement, a date, a balance line): then the headings start
+      // another table further down (another account, "Cuotas a vencer"), and the lines above them are read as usual
+      const goesOn = l => {
+        if (LIMIT_RE.test(l.text) || CARRY_RE.test(l.text.replace(LEADING_DATE, ''))) return false;
+        if (summaryKind(l.text) || l.tokens.some(t => isAmount(t.s) && moneyColumn(cols, t))) return true;
+        const dc = cols.find(c => c.role === 'date'), t0 = l.tokens[0];
+        return !!(readDate(l.tokens) && (!dc || (t0.x <= dc.r + 15 && t0.r >= dc.x - 15)));
+      };
+      const top = firstHead > 0 && !(cols && lines.slice(0, firstHead).some(goesOn)) ? firstHead : 0;
+      if (top > 0) { last = null; held = null; }
       if (partCur) for (const ln of lines) for (const t of ln.tokens) if (!t.cur && isAmount(t.s)) t.cur = partCur;
       allText.push(lines.map(l => l.text).join('\n'));
-      let descLeft = null, descRight = null;
+      let descLeft = null, descRight = null, fromBefore = null;   // the movement of the page before, carried over repeated headings
       if (slot != null && cols) setDescBounds();
       for (const ln of lines) { stats.chars += ln.text.length; stats.plain += (ln.text.match(/[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ .,:\/$%()*\-]/g) || []).length; }
       for (let li = 0; li < lines.length; li++) {
         const ln = lines[li];
         const h = readHeader(ln, lines[li - 1]);
-        if (h) { cols = h; last = null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
+        // the same headings repeated at the top of a new page: undated charges and the rest of a description under them
+        // still go with the last movement of the page before
+        const repeat = h && li === firstHead && pi > 0 && carried && cols && h.map(c => c.role).join() === cols.map(c => c.role).join();
+        if (h) { cols = h; last = repeat ? carried : null; fromBefore = repeat ? carried : null; held = null; stats.headers++; headTitle = lastPlain; setDescBounds(); continue; }
         // the statement's closing date ("Cierre actual 28-Sep-26", not "Próximo cierre" nor "Cierre anterior"):
         // card taxes are charged on it, and ARCA lists the percepciones with that date
         for (let k = 0; k < ln.tokens.length && !cierreIso; k++) {
@@ -395,16 +450,26 @@
         for (let k = 0; k < ln.tokens.length; k++) {
           const dd = readDate(ln.tokens.slice(k)); if (!dd || !dd.iso) continue;
           if (!refIso) refIso = dd.iso;
-          if ((!maxIso || dd.iso > maxIso) && Date.parse(dd.iso) - Date.parse(refIso) < 400 * 864e5) maxIso = dd.iso;
+          if (!keyIso && STATEMENT_DATE_RE.test(ln.text)) keyIso = dd.iso;
+          fullDates.add(dd.iso);
         }
         if (!cols) {
           const sk = summaryKind(ln.text), am = ln.tokens.filter(t => isAmount(t.s));
           if ((sk === 'opening' || sk === 'closing') && am.length === 1) {
-            // "Saldo anterior U$S 12,50" goes with the dollars of a card; a bank account takes it either way
-            const cur = (am[0].cur || am[0].curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
-            if (summary[cur][sk] == null) summary[cur][sk] = v;
-            if (sec.summary[sk] == null) sec.summary[sk] = v;
-            seen(cur, sk, v);
+            // "Saldo anterior U$S 12,50" or "Saldo anterior en dólares 12,50" goes with the dollars of a card; a bank account takes it either way
+            const named = /d[oó]lares|u\$s|us\$|\busd\b/i.test(ln.text) && !/\bpesos\b|\$\s/i.test(ln.text.replace(/u\$s|us\$/ig, ''));
+            const cur = (am[0].cur || am[0].curHint || (named ? 'USD' : null)) === 'USD' ? 'usd' : 'ars', v = parseAmount(am[0].s);
+            let k = sk;
+            const at = sk === 'closing' ? balanceAt(ln.tokens) : null, p = at && balAt[cur];
+            if (at && !p) balAt[cur] = { at, v };
+            else if (p && at < p.at) k = 'opening';
+            else if (p && at > p.at) {   // the one read first was the opening balance, this one is the closing
+              for (const o of [summary[cur], sec.summary]) { if (o.opening == null) o.opening = p.v; if (near(o.closing, p.v)) o.closing = v; }
+              seen(cur, 'opening', p.v);
+            }
+            if (summary[cur][k] == null) summary[cur][k] = v;
+            if (sec.summary[k] == null) sec.summary[k] = v;
+            seen(cur, k, v);
           } else if ((sk === 'opening' || sk === 'closing') && am.length === 2 && am.every(t => t.cur || t.curHint)) {
             // "Saldo anterior $ 1.234,56 U$S 0,00": one amount for each currency
             for (const t of am) { const cur = (t.cur || t.curHint) === 'USD' ? 'usd' : 'ars', v = parseAmount(t.s); if (summary[cur][sk] == null) summary[cur][sk] = v; seen(cur, sk, v); }
@@ -413,6 +478,15 @@
           continue;
         }
         let toks = ln.tokens;
+        // a box beside the table, right of its last column ("Pago mínimo 100,00", "Vencimiento 10/11/26" next to the movements):
+        // from its first word on, nothing belongs to the movement
+        // (only when the money columns are the last ones: a description or a local-currency column may come after them;
+        // tables side by side are already cut apart)
+        const edge = Math.max(...cols.filter(c => MONEY.has(c.role)).map(c => c.r));
+        const side = slot != null || [...cols, ...(cols.others || [])].some(c => c.x > edge) ? -1 : toks.findIndex(t => t.x > edge + 8 && !isAmount(t.s) && /[A-Za-zÁÉÍÓÚáéíóú]{3}/.test(t.s));
+        if (side === 0) continue;
+        if (side > 0) toks = toks.slice(0, side);
+        const lineText = side > 0 ? toks.map(t => t.s).join(' ') : ln.text;   // the line without the box beside it
         if (CARRY_RE.test(ln.text.replace(LEADING_DATE, ''))) continue;
         if (dateOnly(ln)) { stats.dateLines++; groupDate = dateOnly(ln); continue; }   // a date alone: for the movement beside it, or for the ones under it
         // the date may not be the first word (a code before it): take the one under the "Fecha" heading
@@ -422,9 +496,15 @@
           if (i > 0) toks = [toks[i], ...toks.slice(0, i), ...toks.slice(i + 1)];
         }
         const amounts = toks.filter(t => isAmount(t.s));
-        const kind = summaryKind(ln.text);
+        let kind = summaryKind(lineText);
+        // "INTERESES S/SALDO ANTERIOR 50,00", "COMISION SALDO TOTAL ADEUDADO": a charge that names a balance, not the balance
+        if ((kind === 'opening' || kind === 'closing') && CHARGE_RE.test(lineText.replace(LEADING_DATE, '').replace(/^\d{3,}\s+/, ''))) kind = null;
+        // "Saldo al 30/09/2026" before any movement of the account: its opening balance
+        if (kind === 'closing' && !sec.rows && sec.summary.opening == null && balanceAt(toks)) kind = 'opening';
         const onlyBalance = !amounts.some(t => { const c = moneyColumn(cols, t); return c && c.role !== 'balance'; });
-        if (kind && (!readDate(toks) || ((kind === 'opening' || kind === 'closing') && onlyBalance && cols.some(c => c.role === 'balance')))) {   // "Saldo anterior ... 12.345,67"
+        const lead = readDate(toks), hasBalance = cols.some(c => c.role === 'balance');
+        const balanceLine = (kind === 'opening' || kind === 'closing') && (hasBalance ? onlyBalance : lead && BALANCE_LINE_RE.test(toks.slice(lead.used).map(t => t.s).join(' ')));
+        if (kind && (!lead || balanceLine)) {   // "Saldo anterior ... 12.345,67"
           for (const t of amounts) {
             const c = moneyColumn(cols, t);
             const hint = t.cur || (c && (c.role === 'ars' || c.role === 'usd') ? null : t.curHint);
@@ -432,8 +512,12 @@
             const cur = hint === 'USD' || (c && c.role === 'usd') ? 'usd' : 'ars';
             if (kind === 'opening' || kind === 'closing') seen(cur, kind, parseAmount(t.s));
             // several cardholders: one "Total consumos" each, and they add up
-            if (kind === 'subtotal') summary[cur].subtotal = r2((summary[cur].subtotal || 0) + parseAmount(t.s));
-            else if (summary[cur][kind] == null) summary[cur][kind] = parseAmount(t.s);
+            // (and a "Total consumos del período" after two or more of them that is their sum: the total of those, not one more)
+            if (kind === 'subtotal') {
+              const v = parseAmount(t.s);
+              if ((subCount[cur] || 0) >= 2 && near(v, summary[cur].subtotal)) continue;
+              summary[cur].subtotal = r2((summary[cur].subtotal || 0) + v); subCount[cur] = (subCount[cur] || 0) + 1;
+            } else if (summary[cur][kind] == null) summary[cur][kind] = parseAmount(t.s);
             // bank accounts: the balance column of opening and closing lines
             if (!c || (c.role !== 'balance' && !(kind === 'total_debits' || kind === 'total_credits'))) continue;
             const v = parseAmount(t.s);
@@ -494,27 +578,31 @@
           const hasMoney = ['debit', 'credit', 'amount', 'ars', 'usd'].some(k => row[k] != null);
           // a date line with no amount: not a movement by itself, but its amount may come on the next line
           // ("28/10 PERCEPCION A CUENTA DEL IMPUESTO" / "A LAS GANANCIAS RG 5617 30%   4.500,00")
-          if (!hasMoney && row.balance == null) { last = null; held = row.desc ? { row, page: pi, y: ln.y } : null; continue; }
+          if (!hasMoney && row.balance == null) { last = null; held = row.desc ? { row, page: pi, y: ln.y, li } : null; continue; }
           held = null;
           row.acct = sections.length - 1; sec.rows++;
           rows.push(row); last = row; if (row.date) lastDated = row.date;
           continue;
         }
         // a line without a date: description continued on the next line, or a movement with no date of its own
-        const near14 = held && held.page === pi && Math.abs(held.y - ln.y) <= 14 && !kind ? held : null;
-        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && ln.text.length < 120) { held.row.desc += ' ' + ln.text; held.y = ln.y; continue; }
-        if (!amounts.some(t => moneyColumn(cols, t)) && last && ln.text.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
-          last.desc = (last.desc + ' ' + ln.text).trim();
+        // (the line right after it may be further down when the font is large: up to 30 points)
+        const near14 = held && held.page === pi && (Math.abs(held.y - ln.y) <= 14 || (li === held.li + 1 && Math.abs(held.y - ln.y) <= 30)) && !kind ? held : null;
+        if (near14 && !amounts.some(t => moneyColumn(cols, t)) && lineText.length < 120) { held.row.desc += ' ' + lineText; held.y = ln.y; held.li = li; continue; }
+        // (not to the movement of the page before, over repeated headings: a line with no amount there is a title,
+        // "TARJETA 5678 CONSUMOS DE OTRA PERSONA"; only a charge with an amount goes with it)
+        if (!amounts.some(t => moneyColumn(cols, t)) && last && last !== fromBefore && lineText.length < 120 && descLeft != null && toks[0].x >= descLeft - 30 && toks[0].x <= descRight + 30) {
+          last.desc = (last.desc + ' ' + lineText).trim();
           continue;
         }
-        if (!amounts.length && ln.text.length < 120) lastPlain = ln.text;
+        if (!amounts.length && lineText.length < 120) lastPlain = lineText;
+        if (li < top || LIMIT_RE.test(ln.text)) continue;
         // the date printed on its own line, centred on a two-line movement (Santander and others)
         let nd = null;
         for (const j of [li + 1, li - 1]) { const o = lines[j]; if (o && Math.abs(o.y - ln.y) <= 10 && dateOnly(o)) { nd = dateOnly(o); break; } }
         if (!nd && groupDate && (!last || groupDate !== last.groupDate)) nd = groupDate;
         // a tax line with no date right after "Total consumos" or at the top of a page (nothing above it to take the date from)
         // (not a summary that repeats them: "Total percepciones RG 5617", "Incluye percepción…")
-        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(ln.text) && !SUMMARY_TAX_RE.test(ln.text);
+        const taxAlone = !last && !nd && !near14 && lastDated && taxKind(lineText) && !SUMMARY_TAX_RE.test(lineText);
         if (amounts.some(t => moneyColumn(cols, t)) && (last || nd || near14 || taxAlone) && toks.some(t => !isAmount(t.s)) && !kind) {
           // taxes and charges printed under the last movement without a date (common on card statements)
           const blank = (date, partial, flags) => ({ date, partial, desc: '', ref: '', cuota: '', debit: null, credit: null, amount: null, balance: null, ars: null, usd: null, page: pi + 1, flags });
@@ -522,7 +610,7 @@
             : nd ? blank(nd.iso || null, nd.partial || null, [])
             : last ? blank(last.date, last.partial, ['sin fecha en el resumen: se usó la del movimiento anterior'])
             : blank(lastDated, null, ['sin fecha en el resumen: se usó la del movimiento anterior']);
-          if (!near14 && !nd && taxKind(ln.text)) row.undatedTax = true;
+          if (!near14 && !nd && taxKind(lineText)) row.undatedTax = true;
           if (taxAlone) row.taxAlone = true;   // dated with the closing date below, when the statement prints one
           if (nd && nd.iso && (!latestIso || nd.iso > latestIso)) latestIso = nd.iso;
           const text = [];
@@ -547,7 +635,7 @@
       function setDescBounds() {
         const dc = cols.find(c => c.role === 'desc');
         const dateC = cols.find(c => c.role === 'date');
-        const firstMoney = cols.filter(c => MONEY.has(c.role) || c.role === 'ref' || c.role === 'cuota').map(c => c.x).filter(x => !dateC || x > dateC.r).sort((a, b) => a - b)[0];
+        const firstMoney = cols.filter(c => MONEY.has(c.role) || c.role === 'ref' || c.role === 'cuota').map(c => c.x).filter(x => x > (dc ? dc.x : dateC ? dateC.r : -Infinity)).sort((a, b) => a - b)[0];   // (a voucher column left of the description does not end it)
         descLeft = dc ? dc.x : (dateC ? dateC.r : null);
         descRight = firstMoney != null ? firstMoney : (dc ? dc.r + 200 : null);
       }
@@ -556,6 +644,17 @@
 
     // dates printed without a year take it from the latest full date on the statement: a movement's if any has one,
     // else the latest date printed anywhere (the period's end), so a quarter from September to November stays in one year
+    // the statement's own dates (period, closing, due dates) sit close together; one far from the rest ("Cliente desde 15/03/2015",
+    // "Ley 25.065 del 14/12/1998", "Promoción válida hasta 2028") does not: the period ends at the latest date within a year of the
+    // date with the most dates near it (on a tie, the one nearest the closing date, or the first date on a line that names the
+    // period, closing or due date, or else the first full date printed: never today's date, so the result does not change with the day)
+    let maxIso = null;
+    if (fullDates.size) {
+      const ds = [...fullDates].sort(), t = ds.map(Date.parse), close = (a, b) => Math.abs(a - b) < 100 * 864e5, at = Date.parse(cierreIso || keyIso || refIso);
+      let anchor = 0, most = -1;
+      t.forEach((v, i) => { const n = t.filter(w => close(v, w)).length; if (n > most || (n === most && Math.abs(v - at) < Math.abs(t[anchor] - at))) { most = n; anchor = i; } });
+      ds.forEach((d, i) => { if (Math.abs(t[i] - t[anchor]) < 400 * 864e5) maxIso = d; });
+    }
     const ref = latestIso || maxIso || refIso || null;
     for (const r of rows) {
       if (r.date || !r.partial) continue;
@@ -721,7 +820,7 @@
   const PERC30_RE = /\bperc(?:ep(?:ci[oó]n)?)?\b.*\b30\s?%|\b30\s?%.*\bperc(?:ep(?:ci[oó]n)?)?\b/i;
   const NOT30_RE = /\biva\b|\biibb\b|ingresos\s+brutos|sellos|\bpa[ií]s\b/i;
   const RET_RE = /\bret(?:\.|enci[oó]n|encion)/i;
-  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n|\banul\.|\bbonif|\bajuste\s+a\s+favor|\bcr[eé]d(?:ito)?\.?\s+(?:por\s+)?(?:dev|perc|imp|r\.?\s*g)|\bcr\.\s*r\.?\s*g\b/i;
+  const DEV_RE = /\bdev(?:\.|ol\b|oluci[oó]n|olucion)|\breintegro|\breverso|\banulaci[oó]n|\banul(?:\.|\b)|\bbonif|\bajuste\s+a\s+favor|\bcr[eé]d(?:ito)?\.?\s*(?:por\s+)?(?:dev|perc|imp|r\.?\s*g)|\bcr\.\s*r\.?\s*g\b/i;
   const IVA_DIGITAL_RE = /\bR\.?\s*G\.?\s*4240\b/i;
   const IIBB_RE = /\bIIBB\b|ingresos\s+brutos/i;
   function taxKind(desc) {
@@ -730,7 +829,7 @@
     if (PERC_RE.test(d) && !(RET_RE.test(d) && !/\b(?:5617|4815|5463|5272|5232)\b/.test(d))) return 'ganancias';
     if (PERC30_RE.test(d) && !NOT30_RE.test(d)) return 'ganancias';
     if (IVA_DIGITAL_RE.test(d)) return 'iva4240';
-    if (IIBB_RE.test(d) && /percep/i.test(d)) return 'iibb';
+    if (IIBB_RE.test(d) && /percep|\bperc\b/i.test(d)) return 'iibb';
     return null;
   }
   // amount in pesos charged (+) or given back (-) by a row: card rows carry it in pesos, account rows as a debit or credit
@@ -775,17 +874,19 @@
     const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 0.011;
     const apply = (d, c, amount) => { c.left = r2(c.left - amount); d.forYm = c.ym; d.forDate = c.date; const m = month(c.ym); m.devoluciones = r2(m.devoluciones - amount); };
     const open = refunds.slice().sort((a, b) => (a.date || '') < (b.date || '') ? -1 : 1);
+    // the latest first: a refund gives back the percepción of the statement just before it, whatever order the files were read in
+    const latest = list => list.slice().sort((a, b) => (a.date || '') < (b.date || '') ? 1 : (a.date || '') > (b.date || '') ? -1 : 0)[0];
     // 1) the same base, or the same amount: the whole percepción was given back
     for (const d of open.slice()) {
       const amt = -d.pesos;
       const match = c => c.left > 0.011 && near(c.left, c.pesos) && (d.base != null && c.base != null ? near(c.base, d.base) : near(c.pesos, amt));
-      const c = charges.find(c => before(c, d) && match(c)) || charges.find(c => !before(c, d) && sameStatement(c, d) && match(c));
+      const c = latest(charges.filter(c => before(c, d) && match(c))) || charges.find(c => !before(c, d) && sameStatement(c, d) && match(c));
       if (c) { apply(d, c, amt); open.splice(open.indexOf(d), 1); }
     }
     // 2) otherwise the latest earlier percepción that still has that much left (a partial refund)
     for (const d of open) {
       const amt = -d.pesos;
-      const c = charges.filter(c => before(c, d) && c.left >= amt - 0.011).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1)[0];
+      const c = latest(charges.filter(c => before(c, d) && c.left >= amt - 0.011));
       if (c) apply(d, c, amt); else d.earlier = true;
     }
     for (const m of months.values()) m.neto = r2(m.percepciones + m.devoluciones);

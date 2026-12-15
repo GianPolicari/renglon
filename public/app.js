@@ -82,7 +82,7 @@
       if (doc.numPages > LIMITS.pages) throw new Stop('too_many_pages', `Este PDF tiene ${doc.numPages} páginas. El límite es ${LIMITS.pages}.`);
       const pages = []; let chars = 0;
       for (let i = 1; i <= doc.numPages; i++) {
-        if (performance.now() - started > LIMITS.totalMs) throw new Stop('timeout', 'La lectura tardó demasiado y se frenó.');
+        if (performance.now() - started > LIMITS.totalMs) throw new Stop('timeout', 'La lectura tardó demasiado y se frenó. Probá de nuevo dejando esta pestaña abierta mientras lee, o desde una computadora.');
         const tc = await withTimeout(doc.getPage(i).then(pg => pg.getTextContent()), LIMITS.pageMs, 'timeout', `La página ${i} tardó demasiado y se frenó.`);
         if (tc.items.length > LIMITS.itemsPerPage) throw new Stop('too_much_text', `La página ${i} tiene una cantidad de texto fuera de lo común y no se procesó.`);
         const items = tc.items.map(it => ({ str: String(it.str || '').slice(0, 500), x: it.transform[4], y: it.transform[5], w: it.width }));
@@ -117,8 +117,9 @@
   }
   async function ocrExtract(buf, run) {
     const engine = await withTimeout(ocrEngine(), 90000, 'timeout', 'Cargar el lector de imágenes tardó demasiado. Revisá la conexión y probá de nuevo.');
+    // maxImageSize: a picture far larger than a 600 dpi scan (50 megapixels; a hostile PDF) is skipped instead of filling the memory
     const task = (await pdfLib()).getDocument({ data: buf, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
-      disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false });
+      disableAutoFetch: true, disableStream: true, stopAtErrors: false, enableXfa: false, maxImageSize: 50e6 });
     const doc = await openDoc(task);
     const started = performance.now();
     try {
@@ -147,10 +148,11 @@
   // the date of today here (not in UTC, which is already tomorrow from 21:00 in Argentina)
   const localIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-  async function handle(buf, name) {
+  // buf is null for a file over the size limit, which is never read into memory (size: its size in bytes)
+  async function handle(buf, name, size) {
     const run = ++runId;
     fid = window.RenglonTelemetry ? window.RenglonTelemetry.newFileId() : null;
-    const sizeKb = Math.round(buf.byteLength / 1024);
+    const bytes = buf ? buf.byteLength : size || 0, sizeKb = Math.round(bytes / 1024);
     T('select', { fid, size_kb: sizeKb });
     ['#results', '#warnCard', '#dlCard', '#rowsCard', '#layoutCard', '#tfb'].forEach(s => $(s).hidden = true);
     $('#percNow').hidden = true;
@@ -158,8 +160,8 @@
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
     const t0 = performance.now();
     const fail = (outcome, msg, error) => { if (run !== runId) return { error: msg }; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); return { error: msg }; };
-    if (buf.byteLength > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(buf.byteLength / 1048576).toFixed(1)} MB. El límite es 25 MB.`);
-    if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF.');
+    if (!buf || bytes > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(bytes / 1048576).toFixed(1)} MB y el límite es 25 MB. Si junta varios meses, bajá del home banking el resumen de un mes por vez.`);
+    if (!isPdf(buf)) return fail('not_pdf', 'Este archivo no es un PDF. Bajá el resumen en PDF desde el home banking (no sirve una captura de pantalla ni un Excel).');
     $('#status').textContent = 'Leyendo el PDF…'; $('#status').dataset.state = '';
     try {
       // PDF.js takes the bytes it is given, so it gets a copy: a picture statement is opened a second time to read its images
@@ -190,14 +192,14 @@
       lastOutcome = outcome;
       lastLayout = outcome === 'ok' ? null : buildLayout(pages);
       offerLayout();
-      if (outcome === 'no_rows' && !isSample) $('#layoutCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (outcome === 'no_rows' && !isSample) $('#layoutCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
       T('convert', { fid, outcome, error: outcome === 'ok' ? null : outcome === 'no_rows' ? (result.diagnosis || 'layout_not_recognized') : outcome, software: result.kind, broker: result.issuer,
         pages: pages.length, rows: result.rows.length, sections: accts().length || 1, sections_ok: accts().length ? accts().filter(a => a.state === 'ok').length : (st === 'ok' ? 1 : 0), flagged: result.rows.filter(r => r.flags.length).length, ms, size_kb: sizeKb });
       return outcome === 'no_rows' ? { error: $('#status').textContent } : {};
     } catch (e) {
       if (e instanceof Stop) return fail(e.outcome, e.message);
       console.error(e);
-      return fail('error', 'No se pudo leer este PDF. Puede estar dañado o tener un formato que no soportamos.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
+      return fail('error', 'No se pudo leer este PDF: puede estar dañado o tener un formato que todavía no leemos. Probá bajarlo de nuevo del home banking; si sigue igual, escribinos a gianfrancopolicari@gmail.com.', ((e && e.name) || 'unknown').replace(/[^A-Za-z0-9_]/g, '').toLowerCase().slice(0, 40) || 'unknown');
     }
   }
 
@@ -226,6 +228,8 @@
     return el;
   }
   const r2 = x => Math.round(x * 100) / 100;
+  // the value of a total, written next to its formula for the viewers that do not calculate
+  const colSum = (rows, i) => r2(rows.reduce((a, r) => a + (r[i] && typeof r[i].money === 'number' ? r[i].money : 0), 0));
 
   function render(res, nPages) {
     const n = res.rows.length, st = res.check.state;
@@ -235,7 +239,7 @@
       return;
     }
     $('#status').textContent = !n ? 'No se encontraron movimientos en este PDF. Puede que su formato todavía no esté soportado.'
-      : `Se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}. ` + (st === 'ok' ? 'Los saldos cierran.' : st === 'mismatch' ? 'Los saldos no cierran: revisá lo marcado abajo.' : 'No encontramos el saldo anterior o el final para controlar: compará con el resumen.');
+      : `Se leyeron ${n} movimiento${n === 1 ? '' : 's'} de ${nPages} página${nPages === 1 ? '' : 's'}. ` + (st === 'ok' ? 'Los saldos cierran.' : st === 'mismatch' ? 'Los saldos no cierran: puede faltar o sobrar algún movimiento. Abajo, en "Control de saldos", comparalo con tu resumen.' : 'No encontramos el saldo anterior o el final para controlar: compará los totales con tu resumen.');
     $('#status').dataset.state = !n ? 'bad' : st === 'ok' ? 'ok' : 'warn';
     const sum = $('#sum'); sum.replaceChildren();
     if (res.kind === 'cuenta') {
@@ -265,7 +269,7 @@
 
     const warns = res.warnings.slice();
     const flagged = res.rows.filter(r => r.flags.length).length;
-    if (flagged) warns.push(`${flagged} movimiento${flagged === 1 ? '' : 's'} para revisar: están marcados en la tabla y en la columna "Revisar" del Excel.`);
+    if (flagged) warns.push(`${flagged} movimiento${flagged === 1 ? '' : 's'} para revisar: están en amarillo en "Movimientos leídos del PDF", más abajo, y en la columna "Revisar" del Excel.`);
     if (accts().length) warns.push(`Este resumen tiene ${accts().length} cuentas: cada una se controla por separado y en el Excel están en la columna "Cuenta".`);
     if (res.kind === 'cuenta' && res.check.derivedOpening) warns.push('El resumen no muestra el saldo anterior: lo calculamos con el primer movimiento.');
     const w = $('#warns'); w.replaceChildren();
@@ -359,8 +363,13 @@
       if (!isSample) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);
       const dates = result.rows.map(r => r.date).filter(Boolean).sort();
       // the same statement loaded twice (even renamed) counts once
-      yearPerc.set([dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|'), { name: baseName, bank: BANKS[result.issuer] || '', p, sample: isSample,
-        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: baseName })) });
+      const key = [dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|');
+      // banks name every month's file the same ("resumen.pdf"): each statement keeps a name of its own, so a refund is not
+      // taken for one of the same statement and the same percepción in two of them is still noticed
+      let name = baseName;
+      for (let i = 2; [...yearPerc].some(([k, v]) => k !== key && v.name === name); i++) name = `${baseName} (${i})`;
+      yearPerc.set(key, { name, bank: BANKS[result.issuer] || '', p, sample: isSample,
+        rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: name })) });
     }
     const now = $('#percNow');
     now.hidden = !has;
@@ -407,7 +416,7 @@
       ['Mes', 'Percepciones (RG 5617)', 'Devoluciones del banco', 'Neto', 'IVA RG 4240', 'IIBB'].map(v => ({ v, s: 'head' }))];
     for (const m of months) R.push([monthName(m.ym), M(m.percepciones), M(m.devoluciones), M(m.neto), M(m.iva4240), M(m.iibb)]);
     const n = months.length, col = c => `${c}5:${c}${n + 4}`;
-    R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map(c => ({ f: `SUM(${col(c)})`, s: 'totalMoney' }))], []);
+    R.push([{ v: 'Total', s: 'totalLabel' }, ...['B', 'C', 'D', 'E', 'F'].map((c, i) => ({ f: `SUM(${col(c)})`, v: colSum(R.slice(4), i + 1), s: 'totalMoney' }))], []);
     R.push([{ v: 'Resúmenes sumados', s: 'section' }]);
     for (const { name, bank } of yearPerc.values()) R.push([{ v: name + (bank ? ' (' + bank + ')' : ''), s: 'plain' }]);
     for (const x of yearNotes(yc)) R.push([], [{ v: x, s: 'note' }]);
@@ -430,7 +439,7 @@
     const M = v => v == null ? '' : { money: v }, letter = i => window.RenglonXlsx.colName(i);
     const flagCol = s.head.length - 1;
     const mov = [s.head, ...s.rows.map(r => r.map((v, i) => i === flagCol && v ? { v, s: 'flag' } : v))];
-    const total = s.head.map((_, i) => i === (s.descCol || 1) ? { v: 'Total', s: 'totalLabel' } : s.money.includes(i) ? { f: `SUBTOTAL(9,${letter(i)}2:${letter(i)}${n + 1})`, s: 'totalMoney' } : { v: '', s: 'totalLabel' });
+    const total = s.head.map((_, i) => i === (s.descCol || 1) ? { v: 'Total', s: 'totalLabel' } : s.money.includes(i) ? { f: `SUBTOTAL(9,${letter(i)}2:${letter(i)}${n + 1})`, v: colSum(s.rows, i), s: 'totalMoney' } : { v: '', s: 'totalLabel' });
     mov.push(total);
     const dates = result.rows.map(r => r.date).filter(Boolean).sort();
     const bank = BANKS[result.issuer] || '';
@@ -493,15 +502,7 @@
   $('#dlC').addEventListener('click', () => {
     if (!result) return;
     const s = sheet();
-    // Excel in Spanish expects ";" between columns and "," as the decimal mark; text that starts like a formula is neutralised
-    const cell = v => {
-      if (v == null || v === '') return '';
-      if (typeof v === 'object' && v.date) return dmy(v.date);
-      if (typeof v === 'object' && typeof v.money === 'number') return v.money.toFixed(2).replace('.', ',');
-      let t = String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
-      return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-    };
-    const text = '﻿' + [s.head, ...s.rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
+    const text = window.RenglonXlsx.csv([s.head, ...s.rows]);
     T('download', { fid, format: 'csv', broker: result.issuer, software: result.kind });
     download(`${baseName}.csv`, new Blob([text], { type: 'text/csv;charset=utf-8' }));
   });
@@ -552,7 +553,7 @@
     $('#layoutSend').disabled = true;
     try {
       const r = await fetch('/api/layout', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ broker: result ? result.issuer : 'unknown', outcome: lastOutcome, pages: Math.min(5000, (lastLayout.match(/^--- page/gm) || []).length), version: APP_VERSION, layout: lastLayout }) });
+        body: JSON.stringify({ broker: result ? result.issuer : 'unknown', outcome: lastOutcome, pages: Math.min(5000, (lastLayout.match(/^--- page/gm) || []).length), version: (window.RenglonTelemetry && window.RenglonTelemetry.version) || APP_VERSION, layout: lastLayout }) });
       $('#layoutMsg').textContent = r.ok ? 'Enviado. Gracias: así se suman bancos nuevos.' : 'No se pudo enviar ahora. Probá más tarde.';
       if (!r.ok) $('#layoutSend').disabled = false;
     } catch (e) { $('#layoutMsg').textContent = 'No se pudo enviar ahora. Probá más tarde.'; $('#layoutSend').disabled = false; }
@@ -568,7 +569,13 @@
     if (PERC) for (const [k, v] of yearPerc) if (v.sample) yearPerc.delete(k);   // your own statements replace the sample
     let notSummed = 0;
     for (const f of files) {
-      const out = await handle(await f.arrayBuffer(), f.name);
+      // a file over the limit (a video dropped by mistake) is never read into memory
+      let buf = null;
+      if (!(f.size > LIMITS.bytes)) {
+        try { buf = await f.arrayBuffer(); }
+        catch (e) { const st = $('#status'); st.textContent = 'No se pudo abrir el archivo. Probá elegirlo de nuevo.'; st.dataset.state = 'bad'; if (PERC) { notSummed++; percSkipped.push(`${f.name.replace(/\.pdf$/i, '')}: no se pudo abrir.`); showPerc(); } continue; }
+      }
+      const out = await handle(buf, f.name, f.size);
       if (!PERC) continue;
       if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);

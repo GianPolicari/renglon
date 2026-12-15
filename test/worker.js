@@ -1,0 +1,196 @@
+// What may leave the browser and what the server keeps: the worker's closed lists, the "Mandar el diseño" layout, the
+// security headers, and the .xlsx writer. Everything runs offline against an in-memory stand-in for the D1 database.
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const { pagesOf } = require('./run.js');
+const P = require('../public/resumen.js');
+const X = require('../public/xlsx-lite.js');
+const ROOT = path.join(__dirname, '..');
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+// ---- a D1 stand-in: records every statement, answers counts with 0 ----
+function mockDB() {
+  const writes = [];
+  const db = {
+    writes,
+    prepare(sql) {
+      const st = { sql, args: [], bind(...a) { st.args = a; return st; },
+        async run() { if (/^\s*(INSERT|DELETE|UPDATE)/i.test(sql)) writes.push({ sql, args: st.args }); return { meta: { changes: 1 } }; },
+        async first() { return /COUNT\(/i.test(sql) ? { n: 0 } : null; },
+        async all() { return { results: [] }; } };
+      return st;
+    },
+    async batch(list) { for (const st of list) if (/^\s*(INSERT|DELETE|UPDATE)/i.test(st.sql)) writes.push({ sql: st.sql, args: st.args }); return []; },
+  };
+  return db;
+}
+const ENV = (over = {}) => Object.assign({ PROD_HOSTS: 'renglon.com.ar', ADMIN_HOST: 'admin.renglon.com.ar', DB: mockDB(), ADMIN_TOKEN: 'x'.repeat(32),
+  ASSETS: { fetch: async () => new Response('<!doctype html><html><head></head><body>hola</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) } }, over);
+const post = (url, body, headers = {}) => new Request(url, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body),
+  headers: Object.assign({ 'Content-Type': 'application/json', Origin: new URL(url).origin }, headers) });
+const inserted = env => env.DB.writes.filter(w => /^INSERT INTO rs_(events|layouts)/.test(w.sql));
+const row = w => { const cols = w.sql.match(/\(([^)]*)\) VALUES/)[1].split(/\s*,\s*/); return Object.fromEntries(cols.map((c, i) => [c, w.args[i]])); };
+
+// buildLayout() exactly as the page runs it, taken from app.js (it lives inside the page script)
+const APP = read('public/app.js');
+const layoutSrc = APP.slice(APP.indexOf('  const LAYOUT_KEYWORDS'), APP.indexOf('  function offerLayout'));
+const { buildLayout, LAYOUT_VOCAB } = new Function('P', layoutSrc + '\nreturn { buildLayout, LAYOUT_VOCAB };')(P);
+
+(async () => {
+  const W = (await import(path.join(ROOT, 'src', 'worker.js'))).default;
+  const call = (req, env) => W.fetch(req, env, { waitUntil() {} });
+  const SITE = 'https://renglon.com.ar';
+
+  console.log('\n== /api/event: only closed-list fields are stored');
+  {
+    const env = ENV();
+    const r = await call(post(SITE + '/api/event', { type: 'convert', outcome: 'ok', broker: 'galicia', pages: 3, rows: 40,
+      error: 'JUAN PEREZ 20-12345678-9', desc: 'TRANSFERENCIA A JUAN PEREZ', amount: 123456.78, cuit: '20123456789', name: 'Juan', ref_host: 'https://mail.example.com/inbox?id=1',
+      utm: 'Juan Perez', version: 'x'.repeat(40), page: '/../../etc', fid: 'ABCDEF<script>' }), env);
+    ok(r.status === 200, 'event accepted');
+    const w = inserted(env);
+    ok(w.length === 1, 'one row inserted');
+    const v = row(w[0]);
+    const all = JSON.stringify(w[0].args);
+    ok(!/juan|perez|20-?12345678|123456|transferencia|etc|script/i.test(all), 'no name, CUIT, amount or description stored: ' + all);
+    ok(v.broker === 'galicia' && v.outcome === 'ok' && v.pages === 3 && v.rows === 40, 'listed fields kept');
+    ok(v.error === null && v.utm === null && v.ref_host === null && v.version === null && v.page === null && v.fid === null, 'fields outside their pattern dropped');
+    ok(!('desc' in v) && !('amount' in v) && !('cuit' in v) && !('name' in v), 'unknown fields never reach the table');
+  }
+  for (const [label, headers, status] of [['no Origin', { Origin: '' }, 403], ['opaque Origin "null"', { Origin: 'null' }, 403], ['malformed Origin', { Origin: 'not a url' }, 403],
+    ['another site', { Origin: 'https://evil.example' }, 403], ['form post', { 'Content-Type': 'text/plain' }, 415]]) {
+    const env = ENV(), h = Object.assign({}, headers); if (h.Origin === '') { delete h.Origin; }
+    const req = post(SITE + '/api/event', { type: 'view' }, h); if (headers.Origin === '') req.headers.delete('Origin');
+    const r = await call(req, env);
+    ok(r.status === status && !inserted(env).length, `${label}: ${r.status}, nothing stored`);
+  }
+  {
+    const env = ENV();
+    const big = new ReadableStream({ start(c) { for (let i = 0; i < 64; i++) c.enqueue(new TextEncoder().encode('x'.repeat(1024))); c.close(); } });
+    const r = await call(new Request(SITE + '/api/event', { method: 'POST', body: big, duplex: 'half', headers: { 'Content-Type': 'application/json', Origin: SITE } }), env);
+    ok(r.status === 413, 'a body without Content-Length is cut at the limit: ' + r.status);
+    for (const [body, st] of [['{"type":', 400], ['[1,2]', 400], ['{"type":"hack"}', 400], ['null', 400]]) {
+      const r2 = await call(post(SITE + '/api/event', body), env);
+      ok(r2.status === st, `bad body ${body}: ${r2.status}`);
+    }
+  }
+  for (const [label, url, env] of [['test copy', 'https://test.renglon.com.ar', ENV()], ['preview URL', 'https://abc123-renglon.gian.workers.dev', ENV()],
+    ['no PROD_HOSTS configured', SITE, ENV({ PROD_HOSTS: '' })]]) {
+    const r = await call(post(url + '/api/event', { type: 'view' }), env);
+    const j = await r.json();
+    ok(r.status === 200 && j.stored === false && !env.DB.writes.length, `${label}: nothing written`);
+  }
+  {
+    const env = ENV({ DB: undefined });
+    const j = await (await call(post(SITE + '/api/event', { type: 'view' }), env)).json();
+    ok(j.stored === false, 'no database binding (branch previews): answers stored:false');
+  }
+
+  console.log('\n== what the page sends is in the server\'s lists');
+  const RS = read('public/resumen.js'), TEL = read('public/telemetry.js');
+  const issuers = [...RS.slice(RS.indexOf('const ISSUERS'), RS.indexOf('function detectIssuer')).matchAll(/\['([a-z]+)',/g)].map(m => m[1]).concat(['unknown', 'percepciones']);
+  const outcomes = [...new Set([...APP.matchAll(/new Stop\('([a-z_]+)'/g), ...APP.matchAll(/fail\('([a-z_]+)'/g)].map(m => m[1]).concat(['ok', 'mismatch', 'no_total', 'no_rows']))];
+  const diagnoses = [...RS.slice(RS.indexOf('const diagnosis'), RS.indexOf('return { kind, rows')).matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
+  const refs = [...TEL.matchAll(/\['([a-z_]+)', \//g)].map(m => m[1]).concat(['direct', 'other']);
+  const pages = [...new Set(execFileSync('grep', ['-rhoE', 'data-page="[^"]*"', path.join(ROOT, 'public'), '--include=*.html']).toString().match(/"[^"]*"/g).map(s => s.slice(1, -1)))];
+  const env = ENV();
+  const sent = [];
+  for (const b of issuers) sent.push([{ type: 'convert', broker: b }, 'broker', b]);
+  for (const o of outcomes) sent.push([{ type: 'convert', outcome: o }, 'outcome', o]);
+  for (const d of diagnoses) sent.push([{ type: 'convert', error: d }, 'error', d]);
+  for (const x of refs) sent.push([{ type: 'view', ref: x }, 'ref', x]);
+  for (const p of pages) sent.push([{ type: 'view', page: p }, 'page', p]);
+  for (const f of ['xlsx', 'csv', 'whatsapp', 'image']) sent.push([{ type: 'download', format: f }, 'format', f]);
+  for (const [body, col, want] of sent) {
+    const before = inserted(env).length;
+    await call(post(SITE + '/api/event', body), env);
+    const w = inserted(env);
+    if (w.length !== before + 1 || row(w[w.length - 1])[col] !== want) ok(false, `${col} "${want}" is lost by the server`);
+  }
+  ok(true, `${issuers.length} issuers, ${outcomes.length} outcomes, ${diagnoses.length} diagnoses, ${refs.length} referrers and ${pages.length} pages all kept`);
+
+  console.log('\n== /api/layout ("Mandar el diseño")');
+  const files = fs.readdirSync(path.join(__dirname, 'layouts')).filter(f => f.endsWith('.pdf') && !f.endsWith('_chars.pdf')).map(f => path.join(__dirname, 'layouts', f))
+    .concat(fs.readdirSync(path.join(ROOT, 'public', 'samples')).map(f => path.join(ROOT, 'public', 'samples', f)));
+  let accepted = 0;
+  for (const f of files) {
+    const pagesRead = await pagesOf(f);
+    const layout = buildLayout(pagesRead);
+    // nothing of the statement's own words or numbers: every word kept is from the fixed vocabulary, every digit is 9
+    const words = new Set(pagesRead.flat().map(i => i.str).join(' ').split(/\s+/).filter(w => w.length > 3 && /[a-záéíóúñ]/i.test(w) && !LAYOUT_VOCAB.test(w.replace(/^[(\[]+|[)\],.:;]+$/g, ''))));
+    const leaked = layout.split(/[\s@]+/).filter(t => words.has(t));
+    const digits = layout.replace(/@-?\d+/g, '').replace(/--- page \d+/g, '').match(/[0-8]/g);
+    const envL = ENV();
+    const r = await call(post(SITE + '/api/layout', { broker: 'unknown', outcome: 'no_rows', pages: 1, version: '0.6.0', layout }), envL);
+    const stored = inserted(envL).length === 1;
+    if (stored) accepted++;
+    if (leaked.length || digits || !stored) ok(false, `${path.basename(f)}: status ${r.status}${leaked.length ? ', words of the statement: ' + leaked.slice(0, 5).join(' ') : ''}${digits ? ', digits other than 9' : ''}`);
+  }
+  ok(accepted === files.length, `${accepted} of ${files.length} statement layouts accepted, none with the statement's words or numbers`);
+  for (const [label, layout, st] of [['two digits', 'H Saldo@10 12345@40', 400], ['an account number', 'R T@1 0123-4567/8@20', 400], ['a non-Latin letter', 'H Saldo@10 Ж@20', 400],
+    ['a position left of the page', 'R D@-12 M@40', 200], ['accents of heading words', 'H Descripción@10 Débito@50 Crédito@90 Nº@120 PERÍODO@150', 200]]) {
+    const envL = ENV();
+    const r = await call(post(SITE + '/api/layout', { layout }), envL);
+    ok(r.status === st, `${label}: ${r.status}`);
+  }
+  {
+    const envL = ENV();
+    const r = await call(post('https://test.renglon.com.ar/api/layout', { layout: 'H Saldo@10' }), envL);
+    ok(r.status === 200 && !envL.DB.writes.length, 'test copy: layout not stored');
+  }
+
+  console.log('\n== admin');
+  {
+    const A = 'https://admin.renglon.com.ar';
+    const auth = { Authorization: 'Bearer ' + 'x'.repeat(32) };
+    ok((await call(new Request(A + '/api/admin/feed'), ENV())).status === 401, 'no key: 401');
+    ok((await call(new Request(A + '/api/admin/feed', { headers: { Authorization: 'Bearer ' + 'y'.repeat(32) } }), ENV())).status === 401, 'wrong key: 401');
+    ok((await call(new Request(A + '/api/admin/feed', { headers: auth }), ENV({ ADMIN_TOKEN: 'short' }))).status === 503, 'a short ADMIN_TOKEN is refused');
+    ok((await call(new Request(A + '/api/admin/feed?since=1%20OR%201=1', { headers: auth }), ENV())).status === 200, 'feed with key: 200');
+    const envT = ENV();
+    const r = await call(post('https://test.renglon.com.ar/api/admin/aicheck', { engine: 'claude', result: 'named' }, auth), envT);
+    ok(r.status === 403 && !envT.DB.writes.length, 'admin writes refused on the test copy: ' + r.status);
+    const envA = ENV();
+    const r2 = await call(post(A + '/api/admin/aicheck', { engine: 'claude', result: 'named', note: 'ok' }, auth), envA);
+    ok(r2.status === 200 && envA.DB.writes.length === 1, 'admin write on the admin host');
+  }
+
+  console.log('\n== security headers: the pages the worker serves get the same policy as the static files');
+  {
+    const block = read('public/_headers').split(/\n(?=\S)/).find(b => b.startsWith('/*\n'));
+    const want = Object.fromEntries(block.split('\n').slice(1).filter(l => /^\s+\S/.test(l)).map(l => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()]; }));
+    for (const [label, url, extra] of [['home', SITE + '/', {}], ['admin panel', 'https://admin.renglon.com.ar/', { 'x-robots-tag': 'noindex, nofollow' }], ['robots.txt of the test copy', 'https://test.renglon.com.ar/robots.txt', {}]]) {
+      const r = await call(new Request(url), ENV());
+      const off = Object.entries(Object.assign({}, want, extra)).filter(([k, v]) => r.headers.get(k) !== v).map(([k]) => k);
+      ok(!off.length, `${label}: ${off.length ? 'differs in ' + off.join(', ') : 'same headers'}`);
+    }
+    const csp = want['content-security-policy'];
+    ok(/connect-src 'self'/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe-(inline|eval)|wasm-unsafe-eval/.test(csp) && /frame-ancestors 'none'/.test(csp), 'page policy: no outside connections, no eval, no framing');
+    const tess = read('public/_headers').split(/\n(?=\S)/).find(b => b.startsWith('/vendor/tesseract/*'));
+    ok(/connect-src 'self'/.test(tess) && /'wasm-unsafe-eval'/.test(tess) && !/'unsafe-eval'|'unsafe-inline'/.test(tess), 'character recognition files: WebAssembly only, still no outside connections');
+    ok((read('public/_headers').split('\n').filter(l => !l.startsWith('#')).join('\n').match(/wasm-unsafe-eval/g) || []).length === 1, "'wasm-unsafe-eval' appears only for /vendor/tesseract/*");
+  }
+
+  console.log('\n== the page loads PDF.js safely');
+  ok((APP.match(/getDocument\(\{/g) || []).length === (APP.match(/isEvalSupported: false/g) || []).length, 'every getDocument call has isEvalSupported: false');
+  ok(!/innerHTML\s*=[^;]*\b(desc|r\.ref|baseName|name)\b/.test(APP), 'statement text and file names never go into innerHTML');
+
+  console.log('\n== .xlsx writer');
+  {
+    const book = X.buildBook([{ name: 'Movimientos', rows: [['Fecha', 'Descripción'], [{ date: '2026-01-31' }, 'A & B <script> "x" \u0001\u0008 fin'], ['=HYPERLINK("http://x")', { money: -1234.5 }]], filter: 'A1:B3', freeze: 1, headRow: 1 }]);
+    const tmp = path.join(require('os').tmpdir(), 'renglon-test.xlsx'); fs.writeFileSync(tmp, book);
+    let out = '';
+    try {
+      out = execFileSync('python3', ['-I', '-c', `import zipfile,sys,xml.dom.minidom as m
+z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+for n in z.namelist(): m.parseString(z.read(n))
+s=z.read('xl/worksheets/sheet1.xml').decode()
+print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;script&gt;' in s else 'raw')`, tmp]).toString().trim();
+    } catch (e) { out = 'error ' + e.message.split('\n')[0]; }
+    ok(out === 'noformula escaped', 'valid zip and XML, text escaped, a cell starting with = stays text: ' + out);
+  }
+
+  console.log(fails ? `\n${fails} FAILED` : '\nall passed');
+  process.exit(fails ? 1 : 0);
+})();

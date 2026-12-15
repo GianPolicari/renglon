@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Percepciones del dólar tarjeta: sumalas y pedí la devolución | Renglón</title>
+<title>Percepciones del dólar tarjeta: sumalas y pedí la devolución</title>
 <meta name="description" content="Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.">
 <link rel="canonical" href="https://renglon.com.ar/percepciones/">
 <meta property="og:url" content="https://renglon.com.ar/percepciones/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Renglón">
-<meta property="og:title" content="Percepciones del dólar tarjeta: sumalas y pedí la devolución | Renglón">
+<meta property="og:title" content="Percepciones del dólar tarjeta: sumalas y pedí la devolución">
 <meta property="og:description" content="Sumá por mes las percepciones del dólar tarjeta (RG 5617) de tus resúmenes, neto de devoluciones, y pedí la devolución a ARCA. Gratis y sin subir el archivo.">
 <meta property="og:locale" content="es_AR">
 <meta property="og:image" content="https://renglon.com.ar/og.png">
@@ -17,7 +17,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f7f6f2">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
 <meta name="msvalidate.01" content="25D806B706928D1296FFFD9DD5906BC7">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -30,13 +31,14 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://renglon.com.ar/"}, {"@type": "ListItem", "position": 2, "name": "Percepciones del dólar tarjeta", "item": "https://renglon.com.ar/percepciones/"}]}</script>
 </head>
 <body data-software="other" data-page="/percepciones" class="t-perc">
+<a class="skiplink" href="#main">Saltar al contenido</a>
 <header class="mast"><div class="in">
   <a class="logo" href="/"><span class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h9M5 17h11"/></svg></span><b>Renglón</b></a>
   <nav class="nav" aria-label="Secciones"><a href="/percepciones/devolucion/">Guías</a><a href="/bancos/">Bancos</a><a href="/preguntas/">Preguntas</a></nav>
 </div></header>
 <nav class="tools" aria-label="Herramientas"><div class="in"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones</a><span>Monotributo <small>pronto</small></span><a href="/siradig/">SiRADIG <small>pronto</small></a></div></nav>
 <div class="wrap">
-  <main>
+  <main id="main" tabindex="-1">
   <div class="hero">
     <div>
       <h1>Sumá tus percepciones del dólar tarjeta</h1>
@@ -45,12 +47,12 @@
     </div>
     <div class="panel">
       <h2 class="sr">Tus resúmenes de tarjeta</h2>
-      <label class="drop" id="drop" tabindex="0">
+      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <input type="file" id="file" accept="application/pdf" multiple>
         <span class="up"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span>
-        <strong>Arrastrá los PDF acá</strong>
-        <small>Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
-        <span class="btn primary">Elegir archivos</span>
+        <strong id="dropTitle"><span class="drag">Arrastrá los PDF acá</span><span class="tap">Elegí los PDF de tus resúmenes</span></strong>
+        <small id="dropHint">Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
+        <span class="btn primary" id="dropBtn">Elegir archivos</span>
       </label>
       <p class="samples">¿Querés ver cómo queda? Probá con un <button class="linkbtn" id="demoPerc">resumen inventado con percepciones</button>.</p>
       <div id="status" role="status" aria-live="polite"></div>
@@ -114,7 +116,7 @@
     </ol>
     <div class="cases">
       <details><summary>Empleado en relación de dependencia</summary><p>O jubilado al que le retienen Ganancias: en "SiRADIG – Trabajador", en el formulario del año, punto "Otras retenciones, percepciones y pagos a cuenta". Hasta el 31 de marzo.</p></details>
-      <details><summary>No inscripto en Ganancias ni en Bienes Personales</summary><p>En el servicio "Devolución de Percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</p></details>
+      <details><summary>No inscripto en Ganancias ni en Bienes Personales</summary><p>En el servicio "Devolución de percepciones" de ARCA, una solicitud por cada mes con percepciones. La plata se acredita en la cuenta bancaria o billetera que tengas registrada en ARCA.</p></details>
       <details><summary>Inscripto en Ganancias o Bienes Personales</summary><p>No se devuelve aparte. Se descuentan como pago a cuenta en tu declaración jurada anual.</p></details>
     </div>
     <h3>Cómo aparecen en el resumen</h3>

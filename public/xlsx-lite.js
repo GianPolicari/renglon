@@ -94,11 +94,12 @@
     + '<xf numFmtId="0" fontId="9" fillId="0" borderId="0" xfId="0" applyFont="1"/>'                                           // 16 warn
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
-  // A cell: '' | number | text | { date: 'yyyy-mm-dd' } | { money: n } | { v, s: styleName } | { f: 'SUM(D2:D9)', s }
+  // A cell: '' | number | text | { date: 'yyyy-mm-dd' } | { money: n } | { v, s: styleName } | { f: 'SUM(D2:D9)', v: its value, s }
+// A formula carries its value too: viewers that do not calculate (phone previews, mail attachments) show it instead of an empty cell.
   function cellXml(v, ref, rowStyle) {
     if (v === '' || v == null) return '';
     let s = rowStyle, val = v;
-    if (typeof v === 'object' && !(v.date || 'money' in v)) { s = STYLE[v.s] != null ? STYLE[v.s] : s; val = v.v; if (v.f) return `<c r="${ref}"${s ? ` s="${s}"` : ''}><f>${xml(v.f)}</f></c>`; }
+    if (typeof v === 'object' && !(v.date || 'money' in v)) { s = STYLE[v.s] != null ? STYLE[v.s] : s; val = v.v; if (v.f) return `<c r="${ref}"${s ? ` s="${s}"` : ''}><f>${xml(v.f)}</f>${typeof v.v === 'number' && isFinite(v.v) ? `<v>${v.v}</v>` : ''}</c>`; }
     if (val && typeof val === 'object' && val.date && /^\d{4}-\d{2}-\d{2}$/.test(val.date)) return `<c r="${ref}" s="${s || STYLE.date}"><v>${serial(val.date)}</v></c>`;
     if (val && typeof val === 'object' && typeof val.money === 'number' && isFinite(val.money)) return `<c r="${ref}" s="${s || STYLE.money}"><v>${val.money}</v></c>`;
     if (val === '' || val == null) return s ? `<c r="${ref}" s="${s}"/>` : '';
@@ -137,6 +138,21 @@
     sheets.forEach((sh, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(sh, i); });
     return zip(Object.entries(files).map(([n, s]) => ({ name: n, data: enc.encode(s) })));
   }
-  const api = { buildBook, colName, crc32, zip };
+
+  // The same rows as a .csv for Excel in Spanish: ";" between columns, "," as the decimal mark, dates as dd/mm/yyyy,
+  // UTF-8 with its mark so the accents read right. Text that starts like a formula gets a "'" so it is never run;
+  // text Excel would turn into something else ("02/06", a cuota, into a date; "000123" or a long number into a number) goes as ="…".
+  function csvCell(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'object' && 'date' in v) return /^\d{4}-\d{2}-\d{2}$/.test(v.date || '') ? `${v.date.slice(8, 10)}/${v.date.slice(5, 7)}/${v.date.slice(0, 4)}` : '';
+    if (typeof v === 'object' && 'money' in v) return typeof v.money === 'number' && isFinite(v.money) ? v.money.toFixed(2).replace('.', ',') : '';
+    if (typeof v === 'number') return isFinite(v) ? String(v).replace('.', ',') : '';
+    let t = String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    else if (/^\d{1,4}[\/-]\d{1,2}(?:[\/-]\d{1,4})?$|^0\d+$|^\d{12,}$/.test(t)) t = `="${t}"`;
+    return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  const csv = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
+  const api = { buildBook, colName, crc32, zip, csv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RenglonXlsx = api;
 })(typeof self !== 'undefined' ? self : this);

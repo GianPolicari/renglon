@@ -22,9 +22,9 @@
     return s;
   }
   async function draw(c) {
-    try { await Promise.all(['600 120px "Source Serif 4"', '400 36px "IBM Plex Sans"', '600 36px "IBM Plex Sans"'].map(f => document.fonts.load(f))); } catch (e) {}
+    try { await Promise.all(['600 120px "Fraunces"', '400 36px "Figtree"', '600 36px "Figtree"'].map(f => document.fonts.load(f))); } catch (e) {}
     const W = 1200, H = 630, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const x = cv.getContext('2d'), L = 80, serif = '600 {s}px "Source Serif 4", Georgia, serif', sans = '{w} {s}px "IBM Plex Sans", system-ui, sans-serif';
+    const x = cv.getContext('2d'), L = 80, serif = '600 {s}px "Fraunces", Georgia, serif', sans = '{w} {s}px "Figtree", system-ui, sans-serif';
     x.fillStyle = '#102a43'; x.fillRect(0, 0, W, H);
     x.fillStyle = '#a3803e'; x.fillRect(0, H - 14, W, 14);
     x.textBaseline = 'alphabetic';

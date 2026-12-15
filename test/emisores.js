@@ -85,6 +85,18 @@ function statement(cfg, o = {}) {
   if (o.box === 'grilla') top.push(     // Galicia-style grid: headings in a row, the pesos under them
     [[40, 'SALDO ANTERIOR'], [150, 'PAGOS'], [250, 'CONSUMOS'], [350, 'SALDO ACTUAL'], [460, 'PAGO MINIMO']],
     [['R:110', fmt(s.opA)], ['R:200', fmt(s.opA)], ['R:310', fmt(clA - s.opA + s.opA)], ['R:420', fmt(clA)], ['R:520', '1.000,00']]);
+  if (o.box === 'vencimiento') top.push(   // a box of due date, balance and minimum with "Fecha" in it: not the table of movements
+    [[300, 'FECHA DE VENCIMIENTO'], ['R:480', 'SALDO ACTUAL'], ['R:560', 'PAGO MINIMO']],
+    [[300, '10/11/26'], ['R:480', fmt(clA)], ['R:560', '1.000,00']]);
+  if (o.box === 'cierre') top.push(        // closing date and both balances under "Fecha de cierre  Saldo $  Saldo U$S"
+    [[300, 'Fecha de cierre'], ['R:480', 'Saldo $'], ['R:560', 'Saldo U$S']],
+    [[300, '30/10/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
+  if (o.box === 'pesos-dolares') top.push( // "Vencimiento  Pesos  Dólares" with the amounts to pay under them
+    [[300, 'Vencimiento'], ['R:480', 'Pesos'], ['R:560', 'Dólares']],
+    [[300, '10/11/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
+  if (o.box === 'legal') top.push(         // a sentence of the legal text that names "pesos" and "fecha", then a line with a date and amounts
+    [[40, 'Los consumos en dólares podrán ser cancelados en pesos hasta la fecha de vencimiento de dicho resumen.']],
+    [[40, '10/11/26'], ['R:480', fmt(clA)], ['R:560', fmt(clU)]]);
   const pages = build(Object.assign({}, cfg, { top }), mv);
   return { pages, expect: { rows, ars: { opening: s.opA, closing: clA }, usd: twoCur ? { opening: s.opU, closing: clU } : null } };
 }
@@ -108,7 +120,7 @@ const profiles = {
     taxes: [['Percepción RG 5617 Ganancias', 24600], ['IVA RG 4240', 4200]], closing: 'Total a pagar' },
 };
 const results = [];
-const BOXES = [{ box: 'recuadro' }, { box: 'recuadro', opU: 0 }, { box: 'recuadro2' }, { box: 'linea' }, { box: 'linea', opU: 0 }, { box: 'dolares-primero' }, { box: 'grilla' }, { box: 'recuadro', opA: 0.5 }, { box: 'linea', opA: 3418207.56, opU: 0 }];
+const BOXES = [{ box: 'recuadro' }, { box: 'recuadro', opU: 0 }, { box: 'recuadro2' }, { box: 'linea' }, { box: 'linea', opU: 0 }, { box: 'dolares-primero' }, { box: 'grilla' }, { box: 'recuadro', opA: 0.5 }, { box: 'linea', opA: 3418207.56, opU: 0 }, { box: 'vencimiento' }, { box: 'cierre' }, { box: 'pesos-dolares' }, { box: 'legal' }];
 for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usdPay: true }, { refundInside: true }, ...BOXES]) {
   const { pages, expect } = statement(cfg, opt);
   let res, err = null;
@@ -162,5 +174,140 @@ for (const [name, cfg] of Object.entries(profiles)) for (const opt of [{}, { usd
   const ok = res.check.state === 'mismatch';
   if (!ok) fails++;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'a statement that does not add up is still flagged');
+}
+// a sentence of the legal text at the foot of page 1 ("…cancelados en pesos hasta la fecha…") is not a heading:
+// page 2, which does not repeat the headings, keeps the columns of the table
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']],
+    [[40, 'Los consumos en dólares podrán ser cancelados en pesos hasta la fecha de vencimiento de dicho resumen.']]]),
+    pg([[[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']], [[40, '07-10-26'], [100, '123458'], [170, 'SUPER'], ['R:480', '250,00']],
+      [[170, 'SALDO ACTUAL'], ['R:480', '750,00'], ['R:560', '15,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'legal text at the foot of a page is not read as headings');
+}
+// a page that repeats the bank's letterhead (with the card's limits) above the headings, and page-break carry lines
+// worded in other ways: neither is a movement
+for (const carry of ['SALDO A TRANSPORTAR', 'Saldo transportado', 'Pasan a hoja siguiente', 'Total hoja', 'SUBTOTAL HOJA']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const H = [[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']];
+  const res = P.parse([pg([H, [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[170, carry], ['R:480', '500,00'], ['R:560', '10,00']]]),
+    pg([[[40, 'Banco Ejemplo S.A.']], [[300, 'Límite de compra'], ['R:480', '500.000,00']], [[300, 'Límite de financiación'], ['R:480', '250.000,00']], H,
+      [[170, carry], ['R:480', '500,00'], ['R:560', '10,00']], [[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']], [[40, '07-10-26'], [100, '123458'], [170, 'SUPER'], ['R:480', '250,00']],
+      [[170, 'SALDO ACTUAL'], ['R:480', '750,00'], ['R:560', '15,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `letterhead with limits above the headings of page 2, and "${carry}"`);
+}
+// "30-09-26 SALDO ANTERIOR 1.000,00": balance lines that start with a date are the balances, not movements
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '30-09-26'], [170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '10,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[40, '30-10-26'], [170, 'SALDO ACTUAL'], ['R:480', '500,00'], ['R:560', '10,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.check.ars.opening === 1000 && res.check.usd.closing === 10;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'previous and current balance lines with a date');
+}
+// dates without a year (dd/mm) take it from the statement's own dates, not from an old date printed first
+// ("Cliente desde 15/03/2015", "Ley 25.065 del 14/12/1998") nor from a far one ("Promoción válida hasta 30/06/2029")
+for (const extra of ['Cliente desde 15/03/2015', 'Ley 25.065 del 14/12/1998', 'Promoción válida hasta el 30/06/2029']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Mercado Pago - tarjeta de crédito']], [[40, extra]], [[40, 'Cierre 05/01/2027']], [[40, 'Saldo anterior'], ['R:560', '$ 0,00']],
+    [[40, 'Fecha'], [110, 'Descripción'], ['R:560', 'Monto']], [[40, '28/12'], [110, 'COMPRA SUPERMERCADO'], ['R:560', '$ 1.000,00']], [[40, '03/01'], [110, 'COMPRA FARMACIA'], ['R:560', '$ 500,00']],
+    [[110, 'Total a pagar'], ['R:560', '$ 1.500,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.map(r => r.date).join() === '2026-12-28,2027-01-03';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `year of dd/mm dates with "${extra}" printed on the statement` + (ok ? '' : ' ' + res.rows.map(r => r.date).join()));
+}
+// one "Monto" column for pesos and dollars, with the currency written other ways: glued ("US$9,99"), "u$s", "U$D", "ARS"/"USD"
+for (const [pre, upre] of [['$', 'US$'], ['$ ', 'u$s '], ['$ ', 'U$D '], ['ARS ', 'USD ']]) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Tarjeta de crédito Ejemplo']], [[40, 'Saldo anterior'], ['R:560', pre + '0,00']], [[40, 'Fecha'], [110, 'Descripción'], ['R:560', 'Monto']],
+    [[40, '03/10/2026'], [110, 'COMPRA SUPERMERCADO'], ['R:560', pre + '1.000,00']], [[40, '05/10/2026'], [110, 'NETFLIX'], ['R:560', upre + '9,99']],
+    [[40, '06/10/2026'], [110, 'DEVOLUCION'], ['R:560', '-' + pre + '100,00']], [[110, 'Total a pagar'], ['R:560', pre + '900,00']]])]);
+  const nf = res.rows.find(r => /NETFLIX/.test(r.desc)), dv = res.rows.find(r => /DEVOLUCION/.test(r.desc));
+  const ok = res.rows.length === 3 && nf && nf.usd === 9.99 && nf.ars == null && dv && dv.ars === -100 && res.check.ars.expected === 900 && res.check.ars.closing === 900;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `currency written "${pre.trim()}" and "${upre.trim()}" in one column`);
+}
+// balances above the table on their own lines, the dollars first ("Saldo anterior en dólares 10,00"), and a credit "1.000,00CR"
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'Saldo anterior en dólares'], ['R:300', '10,00']], [[40, 'Saldo anterior en pesos'], ['R:300', '1.000,00']], [[40, 'Saldo actual en dólares'], ['R:300', '15,00']], [[40, 'Saldo actual en pesos'], ['R:300', '500,00']],
+    [[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00CR']], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']], [[40, '06-10-26'], [100, '123457'], [170, 'NETFLIX'], ['R:560', '5,00']]])]);
+  const c = res.check, ok = c.state === 'ok' && res.rows.length === 3 && c.usd && c.usd.opening === 10 && c.usd.closing === 15 && c.ars.opening === 1000 && res.rows[0].ars === -1000;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'balances in dollars and pesos on their own lines above the table, and a credit written 1.000,00CR');
+}
+// a description on two lines, the amount on the first one, with the voucher column left of the description (Prisma Visa)
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[40, '07-10-26'], [100, '123458'], [170, 'SUPERMERCADO EJEMPLO'], ['R:480', '250,00']], [[170, 'SUCURSAL CENTRO']], [[40, '08-10-26'], [100, '123459'], [170, 'FARMACIA'], ['R:480', '100,00']]])]);
+  const ok = res.rows.length === 2 && res.rows[0].desc === 'SUPERMERCADO EJEMPLO SUCURSAL CENTRO' && res.rows[1].desc === 'FARMACIA';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'second line of a description, with the voucher column left of it');
+}
+// one "Total consumos" per cardholder and then the total of the period: the last one is their sum, not one more
+for (const grand of ['TOTAL CONSUMOS DEL PERIODO', 'SUBTOTAL']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '01-10-26'], [170, 'SU PAGO EN PESOS'], ['R:480', '1.000,00-']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA TITULAR'], ['R:480', '500,00']], [[170, 'TARJETA 1111 Total Consumos de TITULAR EJEMPLO'], ['R:480', '500,00'], ['R:560', '0,00']],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA ADICIONAL'], ['R:480', '300,00']], [[170, 'TARJETA 2222 Total Consumos de ADICIONAL EJEMPLO'], ['R:480', '300,00'], ['R:560', '0,00']],
+    [[170, grand], ['R:480', '800,00'], ['R:560', '0,00']], [[40, '30-10-26'], [170, 'IMPUESTO DE SELLOS'], ['R:480', '10,00']], [[170, 'SALDO ACTUAL'], ['R:480', '810,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.check.ars.subtotal === 800 && res.rows.length === 4;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `two cardholders' totals and "${grand}" of both`);
+}
+// a charge without a date that names a balance ("INTERESES S/SALDO ANTERIOR") is a movement, not the balance
+for (const t of ['INTERESES S/SALDO ANTERIOR', 'COMISION SALDO TOTAL ADEUDADO', 'PUNITORIOS SALDO AL 30/09']) {
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']],
+    [[170, t], ['R:480', '50,00']], [[170, 'SALDO ACTUAL'], ['R:480', '1.550,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.rows[1].ars === 50;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `charge "${t}" read as a movement`);
+}
+// amounts drawn 3 or 4 points above or below their row's baseline (a larger font, or centred in the cell)
+for (const d of [3, -3, 4, -4]) {
+  const out = []; let y = 800;
+  for (const ln of [[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']],
+    [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00', d], ['R:560', '0,00', d]], [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00', d]],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA 2'], ['R:480', '250,00', d]], [[170, 'SALDO ACTUAL'], ['R:480', '1.750,00', d], ['R:560', '0,00', d]]]) {
+    for (const [x, s, dy] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y: y + (dy || 0), w } : { str: s, x, y: y + (dy || 0), w }); } y -= 14;
+  }
+  const res = P.parse([out]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + `amounts ${d} points off the row's baseline`);
+}
+// a box beside the table, right of its last column, at the height of the movements: not part of them
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const res = P.parse([pg([[[40, 'FECHA'], [100, 'COMPROBANTE'], [170, 'DETALLE DE TRANSACCION'], ['R:420', 'PESOS'], ['R:480', 'DOLARES']], [[170, 'SALDO ANTERIOR'], ['R:420', '1.000,00'], ['R:480', '0,00']],
+    [[40, '05-10-26'], [100, '123456'], [170, 'COMPRA'], ['R:420', '500,00'], [500, 'Pago mínimo'], ['R:575', '100,00']],
+    [[40, '06-10-26'], [100, '123457'], [170, 'COMPRA 2'], ['R:420', '250,00'], [500, 'Vencimiento'], [560, '10/11/26']], [[500, 'Pago mínimo U$S'], ['R:575', '0,00']],
+    [[170, 'SALDO ACTUAL'], ['R:420', '1.750,00'], ['R:480', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 2 && res.rows[0].desc === 'COMPRA' && res.rows[0].usd == null && res.rows[1].desc === 'COMPRA 2';
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'a box beside the table is not part of the movements');
+}
+// undated charges at the top of a page that repeats the headings (First Data prints taxes without a date)
+{
+  const pg = lines => { const out = []; let y = 800; for (const ln of lines) { for (const [x, s] of ln) { const w = s.length * 4.4; out.push(typeof x === 'string' ? { str: s, x: +x.slice(2) - w, y, w } : { str: s, x, y, w }); } y -= 12; } return out; };
+  const H = [[40, 'FECHA'], [100, 'NRO. CUPON'], [170, 'DETALLE DE TRANSACCION'], ['R:480', 'PESOS'], ['R:560', 'DOLARES']];
+  const res = P.parse([pg([H, [[170, 'SALDO ANTERIOR'], ['R:480', '1.000,00'], ['R:560', '0,00']], [[40, '05 Oct 26'], [100, '123456'], [170, 'COMPRA'], ['R:480', '500,00']]]),
+    pg([[[40, 'Banco Ejemplo - Hoja 2']], H, [[170, 'IMPUESTO DE SELLOS'], ['R:480', '10,00']], [[170, 'INTERESES FINANCIACION'], ['R:480', '20,00']], [[170, 'SALDO ACTUAL'], ['R:480', '1.530,00'], ['R:560', '0,00']]])]);
+  const ok = res.check.state === 'ok' && res.rows.length === 3;
+  if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'undated charges right under the headings repeated on the next page');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

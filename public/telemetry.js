@@ -4,7 +4,7 @@
 // through view -> select -> convert -> download. No persistent user id is kept.
 (function () {
   'use strict';
-  const VERSION = '0.6.0';
+  const VERSION = '0.7.0';
   const optOut = navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
   const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
   let sid = null, returning = 0, owner = 0;
@@ -47,6 +47,6 @@
     const name = ((ev.error && ev.error.name) || 'error').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'error';
     send('jserror', { error: name });
   });
-  window.RenglonTelemetry = { send, newFileId: rand, off: optOut };
+  window.RenglonTelemetry = { send, newFileId: rand, off: optOut, version: VERSION };
   send('view', { ref: refSource(), ref_host: refHost(), utm, returning });
 })();
