@@ -134,6 +134,22 @@ const { buildLayout, LAYOUT_VOCAB } = new Function('P', layoutSrc + '\nreturn { 
     const r = await call(post(SITE + '/api/layout', { layout }), envL);
     ok(r.status === st, `${label}: ${r.status}`);
   }
+  // only what buildLayout() can make: any other text (a link, a message, markup) is refused before it reaches the database
+  for (const [label, layout] of [['markup', '<script>'], ['a word outside the list', 'H Saldo@10 hola@40'], ['free text', 'visitá mi sitio'],
+    ['a word in a row', 'R D@10 casa@40'], ['a line cut at 400 that ends in another word', 'H ' + 'Saldo@100 '.repeat(39) + 'spamspam']]) {
+    const envL = ENV();
+    const r = await call(post(SITE + '/api/layout', { layout }), envL);
+    ok(r.status === 400 && !inserted(envL).length, `${label}: refused (${r.status})`);
+  }
+  {
+    const envL = ENV();
+    const r = await call(post(SITE + '/api/layout', { layout: 'H ' + 'Saldo@100 '.repeat(38) + 'Descripción@120 Dé' }), envL);
+    ok(r.status === 200, `a line cut at 400 in the middle of a heading word is accepted (${r.status})`);
+  }
+  {
+    const wv = read('src/worker.js').match(/const LAYOUT_VOCAB = (\/.*\/i);/)[1];
+    ok(wv === String(LAYOUT_VOCAB), 'the worker and the page keep the same heading words');
+  }
   {
     const envL = ENV();
     const r = await call(post('https://test.renglon.com.ar/api/layout', { layout: 'H Saldo@10' }), envL);
@@ -189,6 +205,38 @@ s=z.read('xl/worksheets/sheet1.xml').decode()
 print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;script&gt;' in s else 'raw')`, tmp]).toString().trim();
     } catch (e) { out = 'error ' + e.message.split('\n')[0]; }
     ok(out === 'noformula escaped', 'valid zip and XML, text escaped, a cell starting with = stays text: ' + out);
+  }
+
+  // the panel opens at renglon.com.ar/admin too, kept out of search engines and caches; the test copy still cannot write
+  {
+    const assets = { fetch: async () => new Response('<!doctype html><html><body>Renglón admin</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
+    const r = await W.fetch(new Request('https://renglon.com.ar/admin/'), ENV({ ASSETS: assets }), { waitUntil() {} });
+    ok(r.status === 200 && /admin/.test(await r.text()) && r.headers.get('X-Robots-Tag') === 'noindex, nofollow' && r.headers.get('Cache-Control') === 'no-store', 'renglon.com.ar/admin opens the panel, noindex and not cached');
+    const envP = ENV();
+    const w = await W.fetch(post('https://renglon.com.ar/api/admin/aicheck', { engine: 'claude', result: 'named' }, { Authorization: 'Bearer ' + 'x'.repeat(32) }), envP, { waitUntil() {} });
+    ok(w.status === 200 && envP.DB.writes.length === 1, 'admin write from the panel on the public site');
+    ok(/^Disallow: \/admin$/m.test(read('public/robots.txt')), 'robots.txt keeps /admin out of search engines');
+  }
+  console.log('\n== IndexNow and the daily scan');
+  {
+    const V = await import(path.join(ROOT, 'src', 'visibility.js'));
+    const realFetch = global.fetch, asked = [];
+    // the shared endpoint refuses (as it did every day), Bing accepts
+    global.fetch = async (u, o) => { const url = String(u); asked.push(url); return new Response('', { status: url.includes('bing.com') ? 202 : 429 }); };
+    const env = ENV({ ASSETS: { fetch: async () => new Response('<urlset><url><loc>https://renglon.com.ar/</loc></url><url><loc>https://renglon.com.ar/percepciones/</loc></url></urlset>') } });
+    const st = await V.pingIndexNow(env, true);
+    ok(st.http === 202 && st.engine === 'bing' && asked.length === 1, `IndexNow goes to Bing first and stops when it accepts (${JSON.stringify(st.tried)})`);
+    asked.length = 0;
+    global.fetch = async u => { const url = String(u); asked.push(url); return new Response('', { status: url.includes('yandex') ? 200 : 429 }); };
+    const st2 = await V.pingIndexNow(env, true);
+    ok(st2.http === 200 && st2.engine === 'yandex' && asked.length === 2, 'when Bing refuses, Yandex is asked');
+    // the scan deletes crawler visits and mentions older than 24 months
+    global.fetch = async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const env3 = ENV();
+    const scan = await V.scanMentions(env3);
+    ok(!('reddit' in scan.sources), 'Reddit, which refuses cloud servers, is not asked');
+    ok(env3.DB.writes.some(w => /DELETE FROM rs_crawl WHERE ts < \?/.test(w.sql)) && env3.DB.writes.some(w => /DELETE FROM rs_mentions WHERE first_seen < \?/.test(w.sql)), 'the daily scan deletes crawler visits and mentions older than 24 months');
+    global.fetch = realFetch;
   }
 
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');

@@ -2,7 +2,7 @@
 // Shares the D1 database with Cleanbasis but uses its own tables (rs_*).
 // - Static files come from public/ (assets binding). This script runs for /api/*, the home page,
 //   /admin* and /robots.txt (assets.run_worker_first), to tell three hostnames apart:
-//     PROD_HOSTS  the public site; counts usage. /admin does not exist here.
+//     PROD_HOSTS  the public site; counts usage. /admin also opens the panel here (noindex, not cached).
 //     ADMIN_HOST  the usage monitor at its root.
 //     any other   test copy (test.renglon.com.ar, preview URLs): same site, stores nothing, not indexed.
 // - POST /api/event      anonymous usage rs_events (no IP, no file content, no amounts).
@@ -55,6 +55,37 @@ const LAYOUT_SCHEMA = `CREATE TABLE IF NOT EXISTS rs_layouts (
 const MAX_LAYOUT = 16384;
 const LAYOUT_CHARS = /^[\x20-\x7E\n–—áéíóúüñÁÉÍÓÚÜÑº°ª]*$/;
 const DAILY_LAYOUT_CAP = 300;
+// The heading words buildLayout() keeps (app.js LAYOUT_VOCAB; test/worker.js checks the two are the same). Every other word
+// becomes T, so a layout carrying any other word did not come from the page and is refused.
+const LAYOUT_VOCAB = /^(fecha|fec|concepto|descripci[oó]n|detalle|de|del|la|el|movimientos?|referencia|ref|comprobante|nro|n[º°]|d[eé]bitos?|cr[eé]ditos?|debe|haber|saldos?|importes?|monto|pesos|d[oó]lares|u\$s|usd|\$|cuotas?|total|totales|anterior|actual|final|inicial|pago|m[ií]nimo|consumos|transacci[oó]n|operaci[oó]n|cierre|vencimiento|per[ií]odo|al|en|su)$/i;
+// every word LAYOUT_VOCAB takes, spelled out: a line cut at 400 characters may end in the first letters of one
+const VOCAB_WORDS = ['fecha', 'fec', 'concepto', 'descripción', 'descripcion', 'detalle', 'de', 'del', 'la', 'el', 'movimiento', 'movimientos', 'referencia', 'ref',
+  'comprobante', 'nro', 'nº', 'n°', 'débito', 'débitos', 'debito', 'debitos', 'crédito', 'créditos', 'credito', 'creditos', 'debe', 'haber', 'saldo', 'saldos',
+  'importe', 'importes', 'monto', 'pesos', 'dólares', 'dolares', 'u$s', 'usd', '$', 'cuota', 'cuotas', 'total', 'totales', 'anterior', 'actual', 'final',
+  'inicial', 'pago', 'mínimo', 'minimo', 'consumos', 'transacción', 'transaccion', 'operación', 'operacion', 'cierre', 'vencimiento', 'período', 'periodo', 'al', 'en', 'su'];
+const MASKED = /^[9$,.()\-–—\/]+$/;      // a number with every digit turned into 9
+const ROW_TYPE = /^(D|M|N|T|[$\-–—*]{1,2})$/;
+const headingWord = w => w === 'T' || MASKED.test(w) || LAYOUT_VOCAB.test(w.replace(/^[(\[]+|[)\],.:;]+$/g, '').replace(/9/g, ''));
+// 'H Fecha@40 T@90', 'R D@40 M@300', '--- page 2'. Anything else, or any other word, did not come from buildLayout().
+function layoutOk(layout) {
+  for (const line of layout.split('\n')) {
+    if (/^--- page \d{1,2}$/.test(line)) continue;
+    const kind = line.slice(0, 2);
+    if (kind !== 'H ' && kind !== 'R ') return false;
+    const toks = line.slice(2).split(' ');
+    for (let i = 0; i < toks.length; i++) {
+      const m = toks[i].match(/^(.+)@(-?\d+)$/);
+      if (m && (kind === 'R ' ? ROW_TYPE.test(m[1]) : headingWord(m[1]))) continue;
+      // the last token of a line cut at 400 characters: only the start of a token buildLayout() makes
+      if (line.length >= 400 && i === toks.length - 1) {
+        const w = toks[i].replace(/@-?\d*$/, '');
+        if (kind === 'R ' ? /^(D|M|N|T|[$\-–—*]{0,2})$/.test(w) : (headingWord(w) || /^[(\[]*$/.test(w) || VOCAB_WORDS.some(v => v.startsWith(w.replace(/^[(\[]+/, '').toLowerCase())))) continue;
+      }
+      return false;
+    }
+  }
+  return true;
+}
 
 const EXT_VIEW = 'CREATE VIEW rs_ext AS SELECT * FROM rs_events WHERE COALESCE(owner, 0) = 0 AND bot IS NULL';
 
@@ -259,6 +290,7 @@ async function handleLayout(request, env) {
   // only the characters buildLayout() can produce (the heading words it keeps carry Spanish accents: Descripción,
   // Débito, Nº); anything else is rejected outright
   if (!layout || layout.length > MAX_LAYOUT || !LAYOUT_CHARS.test(layout)) return json({ error: 'layout' }, 400);
+  if (!layoutOk(layout)) return json({ error: 'words' }, 400);
   if (/\d{2,}/.test(layout.replace(/@-?\d+/g, '').replace(/--- page \d+/g, '').replace(/9+/g, ''))) return json({ error: 'digits' }, 400);
   const db = env.DB; if (!db) return json({ ok: true, stored: false });
   if (!isProdHost(request, env)) return json({ ok: true, stored: false, reason: 'preview' });
@@ -287,7 +319,8 @@ async function handleAdmin(request, env, path) {
   const db = env.DB;
   if (!db) return json({ error: 'no_database' }, 503);
   // the few admin actions that write go only through the admin host, never through the test copy or the public site
-  if (request.method === 'POST' && env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() !== String(env.ADMIN_HOST).toLowerCase()) return json({ error: 'host' }, 403);
+  // the few admin actions that write go only through the admin host or the public site (where the panel also opens), never the test copy
+  if (request.method === 'POST' && !(env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() === String(env.ADMIN_HOST).toLowerCase()) && !isProdHost(request, env)) return json({ error: 'host' }, 403);
   await ensureSchema(db);
 
   if (request.method === 'POST') {
@@ -366,11 +399,6 @@ function withHeaders(res, extra = {}) {
   return out;
 }
 
-async function notFound(request, env) {
-  const res = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url), request));
-  return withHeaders(new Response(res.body, { status: 404, headers: res.headers }));
-}
-
 // Pages and robots.txt per hostname (see the header comment).
 async function handlePage(request, env, url) {
   const host = url.hostname.toLowerCase();
@@ -382,14 +410,15 @@ async function handlePage(request, env, url) {
     if (prod) return withHeaders(await env.ASSETS.fetch(request));
     return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
   }
+  const private_ = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
   if (admin) {
-    const private_ = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
     if (url.pathname === '/') return withHeaders(await env.ASSETS.fetch(new Request(new URL('/admin/', url), request)), private_);
     if (isAdminPath) return withHeaders(await env.ASSETS.fetch(request), private_);
     return Response.redirect(new URL('/', url), 302);
   }
   if (prod) {
-    if (isAdminPath) return notFound(request, env);
+    // the panel also opens at renglon.com.ar/admin (the owner's usual address); its data still needs the ADMIN_TOKEN
+    if (isAdminPath) return withHeaders(await env.ASSETS.fetch(request), private_);
     return withHeaders(await env.ASSETS.fetch(request));
   }
   // test copy: same files, a visible notice on the converter and kept out of search engines

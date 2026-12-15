@@ -25,7 +25,7 @@
   const fmt = v => v == null ? '' : v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
   const T = (type, data) => { try { window.RenglonTelemetry && window.RenglonTelemetry.send(type, data); } catch (e) {} };
-  let result = null, baseName = 'resumen', runId = 0, fid = null, lastLayout = null, lastOutcome = null, isSample = false, lastPages = null;
+  let result = null, baseName = 'resumen', shownName = 'resumen', runId = 0, fid = null, lastLayout = null, lastOutcome = null, isSample = false, lastPages = null;
 
   // Safety limits: a hostile or broken PDF must not freeze the browser.
   const LIMITS = { bytes: 25 * 1024 * 1024, pages: 300, textChars: 3000000, itemsPerPage: 25000, totalMs: 60000, pageMs: 8000, ocrPages: 20, ocrMs: 240000 };
@@ -158,6 +158,8 @@
     $('#percNow').hidden = true;
     result = null; lastLayout = null;
     baseName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[^\w.\- ]+/g, '_').slice(0, 80) || 'resumen';
+    // the name as the person sees it in their folder (shown only as text); baseName is the safe one for downloaded files
+    shownName = (name || 'resumen').replace(/\.pdf$/i, '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'resumen';
     const t0 = performance.now();
     const fail = (outcome, msg, error) => { if (run !== runId) return { error: msg }; $('#status').textContent = msg; $('#status').dataset.state = 'bad'; T('convert', { fid, outcome, error: error || outcome, size_kb: sizeKb, ms: Math.round(performance.now() - t0) }); return { error: msg }; };
     if (!buf || bytes > LIMITS.bytes) return fail('too_large', `Este archivo pesa ${(bytes / 1048576).toFixed(1)} MB y el límite es 25 MB. Si junta varios meses, bajá del home banking el resumen de un mes por vez.`);
@@ -234,7 +236,7 @@
   function render(res, nPages) {
     const n = res.rows.length, st = res.check.state;
     if (PERC) {   // only the percepciones matter here: no balance check, download or rows
-      $('#status').textContent = n ? `${baseName}: se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}.` + (res.ocr ? ' Es una imagen y se leyó con reconocimiento de caracteres: revisá los importes contra el resumen.' : '') : `${baseName}: no se encontraron movimientos. Puede que su formato todavía no esté soportado.`;
+      $('#status').textContent = n ? `${shownName}: se leyeron ${n} movimientos de ${nPages} página${nPages === 1 ? '' : 's'}.` + (res.ocr ? ' Es una imagen y se leyó con reconocimiento de caracteres: revisá los importes contra el resumen.' : '') : `${shownName}: no se encontraron movimientos. Puede que su formato todavía no esté soportado.`;
       $('#status').dataset.state = n ? 'ok' : 'bad';
       return;
     }
@@ -366,8 +368,8 @@
       const key = [dates[0], dates[dates.length - 1], result.rows.length, p.total.neto, p.total.iva4240].join('|');
       // banks name every month's file the same ("resumen.pdf"): each statement keeps a name of its own, so a refund is not
       // taken for one of the same statement and the same percepción in two of them is still noticed
-      let name = baseName;
-      for (let i = 2; [...yearPerc].some(([k, v]) => k !== key && v.name === name); i++) name = `${baseName} (${i})`;
+      let name = shownName;
+      for (let i = 2; [...yearPerc].some(([k, v]) => k !== key && v.name === name); i++) name = `${shownName} (${i})`;
       yearPerc.set(key, { name, bank: BANKS[result.issuer] || '', p, sample: isSample,
         rows: result.rows.filter(r => P.taxKind(r.desc) || (r.type === 'pago' && r.usd < 0)).map(r => Object.assign({}, r, { file: name })) });
     }
@@ -576,13 +578,21 @@
         catch (e) { const st = $('#status'); st.textContent = 'No se pudo abrir el archivo. Probá elegirlo de nuevo.'; st.dataset.state = 'bad'; if (PERC) { notSummed++; percSkipped.push(`${f.name.replace(/\.pdf$/i, '')}: no se pudo abrir.`); showPerc(); } continue; }
       }
       const out = await handle(buf, f.name, f.size);
-      if (!PERC) continue;
+      if (!PERC) {
+        // this page reads one statement at a time: say so instead of dropping the others without a word
+        const n = (list && list.length) || 0;
+        if (n > 1) { const st = $('#status'); st.textContent += ` Soltaste ${n} archivos y se leyó solo «${f.name}». Pasá los otros de a uno.`; if (st.dataset.state === 'ok') st.dataset.state = 'warn'; }
+        continue;
+      }
       if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
       else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no tiene percepciones.`);
       showPerc();
     }
-    if (PERC && files.length > 1) { const st = $('#status'); st.textContent = notSummed ? `Se sumaron ${files.length - notSummed} de ${files.length} archivos: abajo dice por qué no se sumaron los otros.` : `Se leyeron y sumaron los ${files.length} archivos.`; st.dataset.state = notSummed ? 'warn' : 'ok'; }
+    if (PERC && files.length > 1) { const st = $('#status'); st.textContent = notSummed ? `De ${files.length} archivos, ${notSummed === 1 ? '1 no se pudo leer' : notSummed + ' no se pudieron leer'}: abajo dice por qué.` : `Se leyeron los ${files.length} archivos.`; st.dataset.state = notSummed ? 'warn' : 'ok'; }
+    // more than 36 at once: the rest were never read, so the total is short of them
+    const left = ((list && list.length) || 0) - files.length;
+    if (PERC && left > 0) { const st = $('#status'); st.textContent += ` Se leyeron los primeros ${files.length}; faltan ${left}: sumalos en otra tanda.`; st.dataset.state = 'warn'; }
   }
   input.addEventListener('change', async () => { const fs = input.files; await take(fs); input.value = ''; });
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));

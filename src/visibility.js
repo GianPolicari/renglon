@@ -8,6 +8,9 @@
 export const SITE = 'https://renglon.com.ar';
 export const INDEXNOW_KEY = 'd6767970c4afc4595e7d5b23198dec3f';   // also public/<key>.txt, as the protocol asks
 const DAILY_CRAWL_CAP = 3000;
+// engines asked in this order until one accepts (Bing first: ChatGPT search and Copilot read its index)
+export const INDEXNOW_ENDPOINTS = [['bing', 'https://www.bing.com/indexnow'], ['yandex', 'https://yandex.com/indexnow'], ['indexnow', 'https://api.indexnow.org/indexnow']];
+const RETENTION_MS = 730 * 86400000;   // 24 months, as for rs_events (privacy policy)
 const MAX_MENTIONS_PER_SOURCE = 25;
 
 // What each crawler is for. Matched on the User-Agent, which a scanner can fake: Cloudflare's AI Crawl Control has verified numbers.
@@ -71,14 +74,11 @@ async function getJson(url) {
   if (!r.ok) throw new Error('http_' + r.status);
   return r.json();
 }
+// Reddit is not asked: it refuses requests from cloud servers (403 every day since launch). Google Alerts lists Reddit pages too.
 const SOURCES = {
   hackernews: async () => {
     const j = await getJson('https://hn.algolia.com/api/v1/search_by_date?query=' + encodeURIComponent('renglon.com.ar') + '&hitsPerPage=' + MAX_MENTIONS_PER_SOURCE);
     return (j.hits || []).map(h => ({ url: 'https://news.ycombinator.com/item?id=' + h.objectID, title: decode(h.title || h.story_title || h.comment_text).slice(0, 200), published: h.created_at }));
-  },
-  reddit: async () => {
-    const j = await getJson('https://www.reddit.com/search.json?sort=new&limit=' + MAX_MENTIONS_PER_SOURCE + '&q=' + encodeURIComponent('"renglon.com.ar"'));
-    return ((j.data && j.data.children) || []).map(c => c.data).map(d => ({ url: 'https://www.reddit.com' + d.permalink, title: decode(d.title).slice(0, 200), published: new Date(d.created_utc * 1000).toISOString() }));
   },
   github: async () => {
     const j = await getJson('https://api.github.com/search/issues?per_page=' + MAX_MENTIONS_PER_SOURCE + '&q=' + encodeURIComponent('"renglon.com.ar"'));
@@ -120,6 +120,9 @@ export async function scanMentions(env) {
       status.sources[name] = { ok: false, error: String((e && e.message) || e).slice(0, 80) };
     }
   }
+  // retention: crawler visits and mentions older than 24 months are deleted, like the usage counts
+  try { const cutoff = Date.now() - RETENTION_MS; await db.batch([db.prepare('DELETE FROM rs_crawl WHERE ts < ?').bind(cutoff), db.prepare('DELETE FROM rs_mentions WHERE first_seen < ?').bind(cutoff)]); }
+  catch (e) { console.log('retention', e && e.message); }
   await setConfig(db, 'scan_status', JSON.stringify(status));
   return status;
 }
@@ -132,14 +135,22 @@ export async function pingIndexNow(env, force = false) {
   const urls = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).filter(u => u.startsWith(SITE + '/'));
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(urls.join('\n') + sm)))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
   if (!force && (await getConfig(db, 'sitemap_hash')) === hash) return { skipped: true };
-  const r = await fetch('https://api.indexnow.org/indexnow', {
-    method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ host: 'renglon.com.ar', key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList: urls }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const status = { ts: Date.now(), http: r.status, urls: urls.length };
+  // The shared api.indexnow.org answered 429 every day (it limits by IP, and Workers share their outgoing addresses), so
+  // each engine is asked directly; one acceptance is enough, since IndexNow engines share what they receive.
+  const body = JSON.stringify({ host: 'renglon.com.ar', key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList: urls });
+  const status = { ts: Date.now(), http: 0, urls: urls.length, engine: null, tried: {} };
+  for (const [engine, endpoint] of INDEXNOW_ENDPOINTS) {
+    let code = 0;
+    try {
+      const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      code = r.status;
+    } catch (e) { code = 0; }
+    status.tried[engine] = code;
+    status.http = code; status.engine = engine;
+    if (code === 200 || code === 202) break;
+  }
   await setConfig(db, 'indexnow_status', JSON.stringify(status));
-  if (r.status === 200 || r.status === 202) await setConfig(db, 'sitemap_hash', hash);
+  if (status.http === 200 || status.http === 202) await setConfig(db, 'sitemap_hash', hash);
   return status;
 }
 

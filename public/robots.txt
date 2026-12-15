@@ -1,4 +1,5 @@
 User-agent: *
 Disallow: /api/
+Disallow: /admin
 
 Sitemap: https://renglon.com.ar/sitemap.xml

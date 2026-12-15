@@ -20,9 +20,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "taxdrop-telemetry", "database_id": "1b18aef6-060e-43e8-bd79-c0512b6b31f7" }
   ],
-  // Per-IP limits, counted at the edge; IPs are never stored.
+  // Per-IP limits, counted at the edge; IPs are never stored. 120 events a minute: a year of statements dropped at once on
+  // the percepciones page sends two events per file (select and convert) besides the page's own, which 30 a minute could cut short.
   "ratelimits": [
-    { "name": "EVENT_LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "EVENT_LIMIT", "namespace_id": "2001", "simple": { "limit": 120, "period": 60 } },
     { "name": "ADMIN_LIMIT", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } }
   ],
   // Zone renglon.com.ar in this account. www is redirected to the root by a zone Redirect Rule.
@@ -42,7 +43,7 @@
   "previews": {
     "vars": { "PROD_HOSTS": "renglon.com.ar", "ADMIN_HOST": "admin.renglon.com.ar" },
     "ratelimits": [
-      { "name": "EVENT_LIMIT", "namespace_id": "2101", "simple": { "limit": 30, "period": 60 } },
+      { "name": "EVENT_LIMIT", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } },
       { "name": "ADMIN_LIMIT", "namespace_id": "2102", "simple": { "limit": 60, "period": 60 } }
     ]
   }
