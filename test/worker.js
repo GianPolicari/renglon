@@ -207,13 +207,15 @@ print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;scri
     ok(out === 'noformula escaped', 'valid zip and XML, text escaped, a cell starting with = stays text: ' + out);
   }
 
-  // /admin on the public site: the 404 page with its text, not an empty redirect (the assets redirect '/404.html' to '/404')
+  // the panel opens at renglon.com.ar/admin too, kept out of search engines and caches; the test copy still cannot write
   {
-    const assets = { fetch: async req => { const u = new URL(req.url); if (u.pathname === '/404.html') return new Response(null, { status: 307, headers: { Location: '/404' } });
-      return new Response('<!doctype html><html><body>No encontramos esta página</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); } };
-    const r = await W.fetch(new Request('https://renglon.com.ar/admin'), ENV({ ASSETS: assets }), { waitUntil() {} });
-    const t = await r.text();
-    ok(r.status === 404 && /No encontramos/.test(t) && /text\/html/.test(r.headers.get('Content-Type') || '') && !r.headers.get('Location'), '/admin on the public site shows the 404 page, not a blank redirect');
+    const assets = { fetch: async () => new Response('<!doctype html><html><body>Renglón admin</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
+    const r = await W.fetch(new Request('https://renglon.com.ar/admin/'), ENV({ ASSETS: assets }), { waitUntil() {} });
+    ok(r.status === 200 && /admin/.test(await r.text()) && r.headers.get('X-Robots-Tag') === 'noindex, nofollow' && r.headers.get('Cache-Control') === 'no-store', 'renglon.com.ar/admin opens the panel, noindex and not cached');
+    const envP = ENV();
+    const w = await W.fetch(post('https://renglon.com.ar/api/admin/aicheck', { engine: 'claude', result: 'named' }, { Authorization: 'Bearer ' + 'x'.repeat(32) }), envP, { waitUntil() {} });
+    ok(w.status === 200 && envP.DB.writes.length === 1, 'admin write from the panel on the public site');
+    ok(/^Disallow: \/admin$/m.test(read('public/robots.txt')), 'robots.txt keeps /admin out of search engines');
   }
   console.log('\n== IndexNow and the daily scan');
   {

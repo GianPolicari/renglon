@@ -2,7 +2,7 @@
 // Shares the D1 database with Cleanbasis but uses its own tables (rs_*).
 // - Static files come from public/ (assets binding). This script runs for /api/*, the home page,
 //   /admin* and /robots.txt (assets.run_worker_first), to tell three hostnames apart:
-//     PROD_HOSTS  the public site; counts usage. /admin does not exist here.
+//     PROD_HOSTS  the public site; counts usage. /admin also opens the panel here (noindex, not cached).
 //     ADMIN_HOST  the usage monitor at its root.
 //     any other   test copy (test.renglon.com.ar, preview URLs): same site, stores nothing, not indexed.
 // - POST /api/event      anonymous usage rs_events (no IP, no file content, no amounts).
@@ -319,7 +319,8 @@ async function handleAdmin(request, env, path) {
   const db = env.DB;
   if (!db) return json({ error: 'no_database' }, 503);
   // the few admin actions that write go only through the admin host, never through the test copy or the public site
-  if (request.method === 'POST' && env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() !== String(env.ADMIN_HOST).toLowerCase()) return json({ error: 'host' }, 403);
+  // the few admin actions that write go only through the admin host or the public site (where the panel also opens), never the test copy
+  if (request.method === 'POST' && !(env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() === String(env.ADMIN_HOST).toLowerCase()) && !isProdHost(request, env)) return json({ error: 'host' }, 403);
   await ensureSchema(db);
 
   if (request.method === 'POST') {
@@ -398,13 +399,6 @@ function withHeaders(res, extra = {}) {
   return out;
 }
 
-// '/404', not '/404.html': with html_handling auto-trailing-slash the assets answer '/404.html' with a redirect to '/404'
-// and no body, which left /admin on the public site as a blank page.
-async function notFound(request, env) {
-  const res = await env.ASSETS.fetch(new Request(new URL('/404', request.url), request));
-  return withHeaders(new Response(res.body, { status: 404, headers: res.headers }));
-}
-
 // Pages and robots.txt per hostname (see the header comment).
 async function handlePage(request, env, url) {
   const host = url.hostname.toLowerCase();
@@ -416,14 +410,15 @@ async function handlePage(request, env, url) {
     if (prod) return withHeaders(await env.ASSETS.fetch(request));
     return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
   }
+  const private_ = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
   if (admin) {
-    const private_ = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
     if (url.pathname === '/') return withHeaders(await env.ASSETS.fetch(new Request(new URL('/admin/', url), request)), private_);
     if (isAdminPath) return withHeaders(await env.ASSETS.fetch(request), private_);
     return Response.redirect(new URL('/', url), 302);
   }
   if (prod) {
-    if (isAdminPath) return notFound(request, env);
+    // the panel also opens at renglon.com.ar/admin (the owner's usual address); its data still needs the ADMIN_TOKEN
+    if (isAdminPath) return withHeaders(await env.ASSETS.fetch(request), private_);
     return withHeaders(await env.ASSETS.fetch(request));
   }
   // test copy: same files, a visible notice on the converter and kept out of search engines
