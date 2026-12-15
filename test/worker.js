@@ -58,6 +58,47 @@ const { buildLayout, LAYOUT_VOCAB } = new Function('P', layoutSrc + '\nreturn { 
     ok(v.error === null && v.utm === null && v.ref_host === null && v.version === null && v.page === null && v.fid === null, 'fields outside their pattern dropped');
     ok(!('desc' in v) && !('amount' in v) && !('cuit' in v) && !('name' in v), 'unknown fields never reach the table');
   }
+  // browser, version and system, and why a visit counts as automated (real User-Agents of each browser)
+  {
+    const H = { 'Accept-Language': 'es-AR,es;q=0.9', 'Sec-Fetch-Mode': 'cors' };
+    const UAS = [
+      ['Chrome on Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'chrome', 131, 'windows'],
+      ['Edge on Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.86', 'edge', 131, 'windows'],
+      ['Firefox on macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:133.0) Gecko/20100101 Firefox/133.0', 'firefox', 133, 'macos'],
+      ['Safari on iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', 'safari', 18, 'ios'],
+      ['Safari on Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15', 'safari', 18, 'macos'],
+      ['Chrome on iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1', 'chrome_ios', 131, 'ios'],
+      ['Chrome on Android', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', 'chrome', 131, 'android'],
+      ['Samsung Internet', 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36', 'samsung', 26, 'android'],
+      ['Opera', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 OPR/115.0.0.0', 'opera', 115, 'windows'],
+      ['Instagram on iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 357.0.0.25.101 (iPhone15,3; iOS 17_5; es_AR)', 'instagram', null, 'ios'],
+      ['Facebook on Android', 'Mozilla/5.0 (Linux; Android 13; SM-A135M Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.38.109;]', 'facebook', null, 'android'],
+      ['Android web view', 'Mozilla/5.0 (Linux; Android 13; SM-A135M Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36', 'webview', 131, 'android'],
+      ['Google app on iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/343.0.695551749 Mobile/15E148 Safari/604.1', 'gsa', 343, 'ios'],
+      ['Chromebook', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'chrome', 131, 'chromeos'],
+    ];
+    let good = 0;
+    for (const [label, ua, browser, ver, os] of UAS) {
+      const env = ENV();
+      await call(post(SITE + '/api/event', { type: 'view' }, Object.assign({ 'User-Agent': ua }, H)), env);
+      const v = row(inserted(env)[0]);
+      if (v.browser === browser && v.browser_ver === ver && v.os === os && v.bot === null) good++;
+      else ok(false, `${label}: ${v.browser} ${v.browser_ver} ${v.os} bot=${v.bot}`);
+    }
+    ok(good === UAS.length, `${good} of ${UAS.length} browsers told apart (in-app ones too), none counted as a bot`);
+    const CHROME = UAS[0][1];
+    const reason = async (body, headers) => { const env = ENV(); await call(post(SITE + '/api/event', Object.assign({ type: 'view' }, body), headers), env); return row(inserted(env)[0]); };
+    ok((await reason({ br: 1 }, Object.assign({ 'User-Agent': CHROME }, H))).browser === 'brave', 'Brave, which says Chrome, is told apart by the page');
+    ok((await reason({ wd: 1 }, Object.assign({ 'User-Agent': CHROME }, H))).bot === 'auto', 'remote-controlled browser: auto');
+    ok((await reason({}, Object.assign({ 'User-Agent': CHROME.replace('Chrome/', 'HeadlessChrome/') }, H))).bot === 'ua', 'HeadlessChrome in the User-Agent: ua');
+    const hl = await reason({ sig: 9 }, Object.assign({ 'User-Agent': CHROME }, H));
+    ok(hl.bot === 'headless' && hl.sig === 9, 'signs seen by the page (no languages, no window.chrome): headless, and the signs are kept');
+    ok((await reason({}, { 'User-Agent': CHROME, 'Sec-Fetch-Mode': 'cors' })).bot === 'hdr', 'no Accept-Language: hdr');
+    ok((await reason({}, { 'User-Agent': CHROME, 'Accept-Language': 'es' })).bot === 'hdr', 'Chrome 131 without Sec-Fetch-Mode (a script, not the page): hdr');
+    ok((await reason({}, { 'User-Agent': UAS[5][1], 'Accept-Language': 'es' })).bot === null, 'Chrome on iPhone without Sec-Fetch-Mode is not flagged (WebKit)');
+    ok((await reason({ sig: 999 }, Object.assign({ 'User-Agent': CHROME }, H))).sig === null, 'signs outside their range are not stored');
+    ok((await reason({ type: 'engage' }, Object.assign({ 'User-Agent': CHROME }, H))).type === 'engage', 'engage events are kept');
+  }
   for (const [label, headers, status] of [['no Origin', { Origin: '' }, 403], ['opaque Origin "null"', { Origin: 'null' }, 403], ['malformed Origin', { Origin: 'not a url' }, 403],
     ['another site', { Origin: 'https://evil.example' }, 403], ['form post', { 'Content-Type': 'text/plain' }, 415]]) {
     const env = ENV(), h = Object.assign({}, headers); if (h.Origin === '') { delete h.Origin; }
