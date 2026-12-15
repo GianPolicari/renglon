@@ -348,6 +348,15 @@
     for (const d of t.repetidas || []) out.push(`${d.files[0]} y ${d.files[1]} repiten ${d.lines === 1 ? 'una percepción' : d.lines + ' percepciones'} (${money(d.pesos)}): si es el mismo resumen o el de una tarjeta adicional que ya está en el del titular, sacá uno y volvé a sumar.`);
     return out;
   }
+  // why a statement added nothing: an account in dollars is said apart, since the percepciones are charged in pesos
+  function noPercWhy(res) {
+    const c = res.check || {}, accs = c.accounts || [];
+    const foreign = res.kind === 'cuenta' && ((c.currency && c.currency !== 'ARS') || (accs.length && accs.every(a => a.currency !== 'ARS')));
+    const other = P.percepciones(res.rows).otraMoneda.length;
+    if (foreign) return 'es una cuenta en dólares y no se suma. Las percepciones del dólar tarjeta se cobran en pesos: sumá el resumen de la tarjeta de crédito, o el de la cuenta en pesos si pagaste con débito.';
+    if (other) return `no tiene percepciones en pesos. ${other === 1 ? 'La que está' : `Las ${other} que están`} en la cuenta en dólares no se ${other === 1 ? 'suma' : 'suman'}: la devolución es en pesos.`;
+    return 'no tiene percepciones.';
+  }
   function showPerc() {
     const p = result && result.rows.length ? P.percepciones(result.rows) : null;
     if (!PERC) {   // converter pages: one line that leads to the percepciones tool when this statement has them
@@ -383,7 +392,8 @@
         ? `En este resumen: ${money(t.percepciones)} de percepciones a cuenta de Ganancias` + (t.devoluciones ? ` y ${money(-t.devoluciones)} devueltos por el banco, neto ${money(t.neto)}` : '') + '.'
         : 'En este resumen no hay percepciones a cuenta de Ganancias.';
       const back = t.anteriores ? ` El banco devolvió además ${money(-t.anteriores)} de percepciones del resumen anterior: se restan del mes de ese resumen cuando lo sumás.` : '';
-      now.textContent = main + back + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample && !PERC ? ' (Es el ejemplo: no se suma al año.)' : '');
+      const other = p.otraMoneda.length ? ` ${p.otraMoneda.length === 1 ? 'Una línea de impuestos' : p.otraMoneda.length + ' líneas de impuestos'} de la cuenta en dólares no se ${p.otraMoneda.length === 1 ? 'suma' : 'suman'}: no están en pesos.` : '';
+      now.textContent = main + back + other + (extra.length ? ` Aparte, ${extra.join(' y ')}: no entran en esta devolución.` : '') + (isSample && !PERC ? ' (Es el ejemplo: no se suma al año.)' : '');
     }
     const yc = yearCalc(), months = yc.months.filter(m => m.percepciones || m.devoluciones), tb = $('#percRows'); tb.replaceChildren();
     for (const m of months) {
@@ -586,7 +596,7 @@
       }
       if (out && out.error) notSummed++;
       if (out && out.error) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no se sumó. ${out.error}`);
-      else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: no tiene percepciones.`);
+      else if (result && !P.percepciones(result.rows).lines.length) percSkipped.push(`${f.name.replace(/\.pdf$/i, "")}: ${noPercWhy(result)}`);
       showPerc();
     }
     if (PERC && files.length > 1) { const st = $('#status'); st.textContent = notSummed ? `De ${files.length} archivos, ${notSummed === 1 ? '1 no se pudo leer' : notSummed + ' no se pudieron leer'}: abajo dice por qué.` : `Se leyeron los ${files.length} archivos.`; st.dataset.state = notSummed ? 'warn' : 'ok'; }
