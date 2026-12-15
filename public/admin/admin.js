@@ -74,7 +74,7 @@
         const left = el('span', `${day(c.ts)} · ${ENGINE[c.engine] || c.engine}${c.note ? ' · ' + c.note : ''}`); li.append(left, el('span', txt, 'badge ' + cls)); ab.append(li);
       }
       const ix = v.indexnow;
-      $('#visIndex').textContent = ix ? `Bing and other IndexNow engines last told about ${ix.urls} pages on ${when(ix.ts)} (answer ${ix.http}${ix.http === 200 || ix.http === 202 ? ', accepted' : ''}).` : 'Bing has not been notified yet (it happens on the daily check).';
+      $('#visIndex').textContent = ix ? `Bing and other IndexNow engines last told about ${ix.urls} pages on ${when(ix.ts)} (${ix.engine ? ix.engine + ' ' : ''}answer ${ix.http}${ix.http === 200 || ix.http === 202 ? ', accepted' : ''}${ix.tried ? '; tried ' + Object.entries(ix.tried).map(([e, c]) => e + ' ' + c).join(', ') : ''}).` : 'Bing has not been notified yet (it happens on the daily check).';
     } catch (e) { if (e.message === 'unauthorized') logout('That key was not accepted.'); }
   }
   $('#aiQ').addEventListener('change', aiLinks); aiLinks();
