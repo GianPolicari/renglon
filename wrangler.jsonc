@@ -36,7 +36,9 @@
   ],
   // Only PROD_HOSTS store usage counts; test. and preview URLs store nothing.
   "vars": { "PROD_HOSTS": "renglon.com.ar", "ADMIN_HOST": "admin.renglon.com.ar" },
-  "observability": { "enabled": true },
+  // Logs keep only what the script itself writes (console.log: errors, cron results). Invocation logs are off: they store
+  // every request's headers, cf-connecting-ip included, for up to 7 days, and the privacy policy says the IP is not kept.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Branch previews (Workers Builds runs `wrangler preview` on every branch but main). They get no D1 database, so a
   // preview can never write to or read the real statistics (the worker answers stored:false without one); the hosts
   // are the production ones, which a preview URL never matches. Rate limits use their own namespaces.
