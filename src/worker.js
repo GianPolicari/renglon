@@ -9,10 +9,13 @@
 // - GET  /api/admin/*    dashboard data, requires the ADMIN_TOKEN secret (a few POSTs for the visibility section).
 // - scheduled (daily)    mentions scan and IndexNow notice, see visibility.js.
 
+import { underDailyCap, dailyCleanup } from './daily.js';
 import { logCrawl, scanMentions, pingIndexNow, adminVisibility, adminVisibilityPost, VIS_REF_SOURCES } from './visibility.js';
 
 const MAX_BODY = 2048;                 // bytes per event
-const DAILY_EVENT_CAP = 50000;         // hard stop to stay far inside the D1 free tier
+// hard stop inside the D1 free plan, shared with Cleanbasis: each event writes about 5 rows (its row, 3 index entries,
+// the day's counter) of the 100,000 a day the plan allows
+const DAILY_EVENT_CAP = 15000;
 const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share', 'engage']);   // engage: first tap, click, key or scroll of a page view
 const OUTCOMES = new Set(['ok', 'mismatch', 'no_total', 'no_rows', 'no_text', 'error', 'password', 'too_large', 'too_many_pages', 'timeout', 'not_pdf', 'too_much_text', 'ocr_load']);
 // kind of statement: bank account or credit card
@@ -200,8 +203,10 @@ function parseUA(ua) {
 //   'ua'     the User-Agent names a crawler, a headless browser or an HTTP library
 //   'dc'     the connection comes from a cloud or hosting network, where people do not browse from
 // Cloudflare, Akamai and Fastly are left out of 'dc' on purpose: iCloud Private Relay sends real Safari users through them.
+// Facebook / Meta Platforms: the link checks Meta runs from its own network seconds after a post (two from the US and Sweden
+// landed on /404 on 15/12); people in the Facebook app browse from their own provider.
 const BOT_UA = /bot\b|bot\/|crawl|spider|slurp|scan|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|facebookexternalhit|embedly|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|undici|scrapy|phantom|puppeteer|playwright|selenium/i;
-const DATACENTER = /google|amazon|aws|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai connected cloud|oracle|alibaba|tencent|huawei cloud|vultr|choopa|contabo|leaseweb|scaleway|m247|datacamp|cdn77|colocrossing|hostinger|ionos|hostroyale|psychz|quadranet|servers\.com|g-core|gcore|constant|online s\.a\.s|netcup|hostwinds|interserver|limestone|tzulo|censys|shodan|internet measurement|palo alto|stark industries|pfcloud|aeza|kamatera|ipxo|dataforseo|semrush|ahrefs/i;
+const DATACENTER = /google|amazon|aws|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai connected cloud|oracle|alibaba|tencent|huawei cloud|vultr|choopa|contabo|leaseweb|scaleway|m247|datacamp|cdn77|colocrossing|hostinger|ionos|hostroyale|psychz|quadranet|servers\.com|g-core|gcore|constant|online s\.a\.s|netcup|hostwinds|interserver|limestone|tzulo|censys|shodan|internet measurement|palo alto|stark industries|pfcloud|aeza|kamatera|ipxo|dataforseo|semrush|ahrefs|facebook|meta platforms/i;
 //   'headless' the page itself saw signs of a scripted browser (sig, see telemetry.js): no languages, "HeadlessChrome"
 //              among its brands, a Chrome without window.chrome, a screen of 0×0
 //   'hdr'    the request lacks headers every current browser sends with fetch(): Accept-Language, or Sec-Fetch-Mode from
@@ -257,9 +262,7 @@ async function handleEvent(request, env) {
   if (!isProdHost(request, env)) return json({ ok: true, stored: false, reason: 'preview' });
   await ensureSchema(db);
 
-  const dayStart = Math.floor(Date.now() / 86400000) * 86400000;
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM rs_events WHERE ts >= ?').bind(dayStart).first();
-  if (n >= DAILY_EVENT_CAP) return json({ ok: true, stored: false });
+  if (!(await underDailyCap(db, 'events', DAILY_EVENT_CAP))) return json({ ok: true, stored: false });
 
   const row = {
     ts: Date.now(),
@@ -299,7 +302,7 @@ async function handleEvent(request, env) {
   // retention (privacy policy): about 1 request in 200 deletes rs_events and rs_layouts older than 24 months
   if (Math.random() < 0.005) {
     const cutoff = Date.now() - 730 * 86400000;
-    try { await db.batch([db.prepare('DELETE FROM rs_events WHERE ts < ?').bind(cutoff), db.prepare('DELETE FROM rs_layouts WHERE ts < ?').bind(cutoff)]); } catch (err) { /* rs_layouts table may not exist yet */ }
+    try { await db.batch([db.prepare('DELETE FROM rs_events WHERE ts < ?').bind(cutoff), db.prepare('DELETE FROM rs_layouts WHERE ts < ?').bind(cutoff), dailyCleanup(db, cutoff)]); } catch (err) { /* rs_layouts table may not exist yet */ }
   }
   return json({ ok: true });
 }
@@ -326,9 +329,7 @@ async function handleLayout(request, env) {
   const db = env.DB; if (!db) return json({ ok: true, stored: false });
   if (!isProdHost(request, env)) return json({ ok: true, stored: false, reason: 'preview' });
   await ensureSchema(db);
-  const dayStart = Math.floor(Date.now() / 86400000) * 86400000;
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM rs_layouts WHERE ts >= ?').bind(dayStart).first();
-  if (n >= DAILY_LAYOUT_CAP) return json({ ok: true, stored: false });
+  if (!(await underDailyCap(db, 'layouts', DAILY_LAYOUT_CAP))) return json({ ok: true, stored: false });
   await db.prepare('INSERT INTO rs_layouts (ts, country, broker, outcome, pages, version, layout) VALUES (?,?,?,?,?,?,?)').bind(
     Date.now(), (request.cf && /^[A-Z]{2}$/.test(request.cf.country || '')) ? request.cf.country : 'XX',
     pick(e.broker, BROKERS), pick(e.outcome, OUTCOMES), int(e.pages, 5000),

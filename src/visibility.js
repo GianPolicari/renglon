@@ -5,6 +5,8 @@
 //   rs_aichecks  the owner's own notes from asking an AI assistant about the site
 //   rs_config    small settings and last results (Google Alerts feed, scan status, IndexNow status)
 
+import { underDailyCap } from './daily.js';
+
 export const SITE = 'https://renglon.com.ar';
 export const INDEXNOW_KEY = 'd6767970c4afc4595e7d5b23198dec3f';   // also public/<key>.txt, as the protocol asks
 const DAILY_CRAWL_CAP = 3000;
@@ -56,9 +58,7 @@ export async function logCrawl(env, request, path) {
   if (!c || !env.DB) return;
   try {
     await ensureVisSchema(env.DB);
-    const dayStart = Math.floor(Date.now() / 86400000) * 86400000;
-    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rs_crawl WHERE ts >= ?').bind(dayStart).first();
-    if (n >= DAILY_CRAWL_CAP) return;
+    if (!(await underDailyCap(env.DB, 'crawl', DAILY_CRAWL_CAP))) return;
     await env.DB.prepare('INSERT INTO rs_crawl (ts, bot, kind, path) VALUES (?,?,?,?)').bind(Date.now(), c.name, c.kind, path).run();
   } catch (e) { console.log('crawl log', e && e.message); }
 }
