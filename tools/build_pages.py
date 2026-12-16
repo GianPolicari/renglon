@@ -1,6 +1,6 @@
 """Builds every HTML page of the site from one template, so the head, header and footer stay identical.
 Run: python3 tools/build_pages.py"""
-import html, json, pathlib, datetime
+import html, json, pathlib, datetime, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'public'
 UPDATED = '19 de noviembre de 2026'   # terms
 PRIVACY_UPDATED = '14 de diciembre de 2026'
@@ -8,6 +8,23 @@ CONTACT = 'gianfrancopolicari@gmail.com'
 SITE = 'https://renglon.com.ar'
 TODAY = datetime.date.today().isoformat()
 NAME = 'Renglón'
+OWNER = 'Gianfranco Policari'
+
+# One id per entity (schema.org), so every page points to the same organization, site and app instead of repeating them.
+ORG_ID, SITE_ID, APP_ID = f'{SITE}/#organization', f'{SITE}/#website', f'{SITE}/#app'
+ORG_LD = {'@context': 'https://schema.org', '@type': 'Organization', '@id': ORG_ID, 'name': NAME, 'alternateName': ['Renglon', 'renglon.com.ar'],
+          'url': SITE + '/', 'logo': {'@type': 'ImageObject', 'url': f'{SITE}/apple-touch-icon.png', 'width': 180, 'height': 180},
+          'email': CONTACT, 'founder': {'@type': 'Person', 'name': OWNER}, 'areaServed': {'@type': 'Country', 'name': 'Argentina'}}
+SITE_LD = {'@context': 'https://schema.org', '@type': 'WebSite', '@id': SITE_ID, 'name': NAME, 'alternateName': ['Renglon', 'renglon.com.ar'],
+           'url': SITE + '/', 'inLanguage': 'es-AR', 'publisher': {'@id': ORG_ID}}
+
+# sitemap <lastmod>: Google uses it only if it is consistently accurate, so a page keeps its old date unless its HTML changed
+def _old_lastmods():
+    f = ROOT / 'sitemap.xml'
+    if not f.exists(): return {}
+    return dict(re.findall(r'<loc>([^<]+)</loc><lastmod>([^<]+)</lastmod>', f.read_text()))
+OLD_LASTMOD = _old_lastmods()
+INDEXED = {}   # path ('/bancos/galicia/') -> lastmod, in build order; only pages that search engines may index
 
 # small line icons, drawn inline (the CSP allows no outside images or icon fonts); color comes from the text
 ICONS = {
@@ -30,13 +47,13 @@ HEADER = f'''<header class="mast"><div class="in">
 </div></header>
 <nav class="tools" aria-label="Herramientas"><div class="in"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones</a><span>Monotributo <small>pronto</small></span><a href="/siradig/">SiRADIG <small>pronto</small></a></div></nav>'''
 FOOTER = f'''<footer class="foot"><div class="in">
-  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
+  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="/acerca/">Quiénes somos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
   <p>{NAME} convierte datos; no es asesoramiento contable ni impositivo. Revisá el resultado contra tu resumen.</p>
 </div></footer>'''
 
 BASE_SCRIPTS = ['/assets/chrome.js', '/telemetry.js']
 
-def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True, index=True, ld=(), tool='resumen'):
+def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True, index=True, ld=(), tool='resumen', og_type='website'):
     url = f'{SITE}/{path}/' if path else f'{SITE}/'
     tags = '\n'.join(f'<script src="{src}"></script>' for src in BASE_SCRIPTS + list(scripts))
     # structured data (schema.org) for search engines and AI assistants: a data block, never run as a script
@@ -51,7 +68,7 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(desc)}">
-{robots}{canon}<meta property="og:type" content="website">
+{robots}{canon}<meta property="og:type" content="{og_type}">
 <meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
@@ -88,7 +105,12 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
         (ROOT / '404.html').write_text(out); return
     d = ROOT / path if path else ROOT
     d.mkdir(parents=True, exist_ok=True)
-    (d / 'index.html').write_text(out)
+    f = d / 'index.html'
+    same = f.exists() and f.read_text() == out
+    if index:
+        INDEXED[url[len(SITE):]] = OLD_LASTMOD.get(url, TODAY) if same else TODAY
+    if not same:
+        f.write_text(out)
 
 # Bank pages: only what was actually tested. 'real' = real statements; 'shape' = invented statements with that bank's layout.
 BANKS = [
@@ -247,7 +269,7 @@ def bank_pages():
          ld=[crumbs(('Inicio', '/'), ('Bancos y tarjetas', '/bancos/'))])
 
 APP_LD = {
-    '@context': 'https://schema.org', '@type': 'WebApplication', 'name': NAME, 'url': SITE + '/',
+    '@context': 'https://schema.org', '@type': 'WebApplication', '@id': APP_ID, 'name': NAME, 'url': SITE + '/', 'publisher': {'@id': ORG_ID},
     'description': 'Conversor gratuito de resúmenes bancarios y de tarjeta de crédito de Argentina, de PDF a Excel o CSV, con control de saldos. El PDF se lee en el navegador y no se sube a ningún servidor.',
     'applicationCategory': 'FinanceApplication', 'operatingSystem': 'Cualquiera (navegador web)', 'inLanguage': 'es-AR', 'areaServed': {'@type': 'Country', 'name': 'Argentina'},
     'isAccessibleForFree': True, 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'ARS'},
@@ -388,7 +410,7 @@ def home():
     page('', f'{NAME}: resumen bancario o de tarjeta de PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
          body + EXCEL_VIDEO + TOOLCARDS, '/', prose=False, scripts=['/resumen.js', '/xlsx-lite.js', '/app.js'],
-         ld=[{'@context': 'https://schema.org', '@type': 'WebSite', 'name': NAME, 'url': SITE + '/', 'inLanguage': 'es-AR'}, APP_LD, EXCEL_VIDEO_LD])
+         ld=[ORG_LD, SITE_LD, APP_LD, EXCEL_VIDEO_LD])
 
 def perc_page():
     """Percepciones del dólar tarjeta: its own tool. Several statements at once, summed by month; no balance check or rows here."""
@@ -474,7 +496,7 @@ PERC_FAQ = [
 ]
 
 PERC_LD = {
-    '@context': 'https://schema.org', '@type': 'WebApplication', 'name': f'{NAME}: percepciones del dólar tarjeta', 'url': SITE + '/percepciones/',
+    '@context': 'https://schema.org', '@type': 'WebApplication', '@id': SITE + '/percepciones/#app', 'name': f'{NAME}: percepciones del dólar tarjeta', 'url': SITE + '/percepciones/', 'publisher': {'@id': ORG_ID},
     'description': 'Suma por mes las percepciones a cuenta de Ganancias del dólar tarjeta (RG 5617 y RG 4815) desde los PDF de los resúmenes, neto de las devoluciones del banco, para pedir la devolución a ARCA. Los PDF se leen en el navegador.',
     'applicationCategory': 'FinanceApplication', 'operatingSystem': 'Cualquiera (navegador web)', 'inLanguage': 'es-AR', 'areaServed': {'@type': 'Country', 'name': 'Argentina'},
     'isAccessibleForFree': True, 'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'ARS'},
@@ -559,10 +581,10 @@ def guide_page():
   </section>"""
     page('percepciones/devolucion', 'Devolución de percepciones del dólar tarjeta, paso a paso',
          'Cómo recuperar el 30% del dólar tarjeta cobrado en 2026: qué se devuelve, qué necesitás, "Mis Retenciones", el servicio de ARCA y el SiRADIG.',
-         body, '/percepciones/devolucion', tool='perc',
+         body, '/percepciones/devolucion', tool='perc', og_type='article',
          ld=[{'@context': 'https://schema.org', '@type': 'Article', 'headline': 'Cómo pedir la devolución de percepciones del dólar tarjeta, paso a paso',
-              'datePublished': '2026-12-05', 'dateModified': '2026-12-11', 'inLanguage': 'es-AR', 'author': {'@type': 'Organization', 'name': NAME, 'url': SITE + '/'},
-              'mainEntityOfPage': SITE + '/percepciones/devolucion/'},
+              'datePublished': '2026-12-05', 'dateModified': '2026-12-11', 'inLanguage': 'es-AR', 'author': {'@id': ORG_ID}, 'publisher': {'@id': ORG_ID},
+              'image': f'{SITE}/og.png', 'mainEntityOfPage': SITE + '/percepciones/devolucion/'},
              {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in GUIDE_FAQ]},
              crumbs(('Inicio', '/'), ('Percepciones del dólar tarjeta', '/percepciones/'), ('Cómo pedir la devolución', '/percepciones/devolucion/'))])
 
@@ -608,6 +630,34 @@ def faq():
     page('preguntas', f'Preguntas frecuentes | {NAME}', 'Cómo funciona el conversor de resúmenes bancarios y de tarjeta a Excel, qué lee y por qué tu archivo no se sube.', body, '/preguntas',
          ld=[{'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in FAQ]},
              crumbs(('Inicio', '/'), ('Preguntas frecuentes', '/preguntas/'))])
+
+def about():
+    """Who is behind the site: Google asks that it be easy to find (helpful content, E-E-A-T) and AI assistants describe a site from it."""
+    real = [b['name'] for b in BANKS if b['level'] == 'real']; shape = [b['name'] for b in BANKS if b['level'] == 'shape']
+    body = f'''  <h1>Quiénes somos</h1>
+  <p class="lede">{NAME} es una herramienta gratuita para pasar resúmenes bancarios y de tarjeta de crédito de Argentina de PDF a Excel, y para sumar las percepciones del dólar tarjeta. La hace {OWNER}.</p>
+  <section>
+  <h2>Por qué existe</h2>
+  <p>Pasar un resumen a una planilla suele terminar en copiar renglón por renglón, o en subir el PDF, con tu nombre, tu CBU y todos tus movimientos, a un sitio que no conocés. {NAME} hace lo mismo sin que el archivo salga de tu computadora o de tu celular.</p>
+  <h2>Cómo funciona</h2>
+  <ul>
+    <li>El PDF se abre y se lee dentro de tu navegador. No hay un servidor que reciba el archivo.</li>
+    <li>Lee los títulos de las columnas (Fecha, Concepto, Débitos, Créditos, Saldo) en lugar de usar una plantilla fija por banco.</li>
+    <li>Controla que el saldo anterior más los movimientos dé el saldo final. Si no cierra, te marca dónde revisar.</li>
+    <li>Es gratis, sin registrarte y sin límite de resúmenes.</li>
+  </ul>
+  <h2>Cómo lo probamos</h2>
+  <p>Con resúmenes reales de {', '.join(real)}, y con resúmenes inventados que copian el diseño de {len(shape)} bancos y tarjetas más ({', '.join(shape)}). Cada cambio del lector se prueba contra cientos de resúmenes inventados antes de publicarse. El detalle por banco está en <a href="/bancos/">Bancos y tarjetas</a>.</p>
+  <h2>El código se puede revisar</h2>
+  <p>El código de {NAME} está publicado en <a href="https://github.com/GianPolicari/renglon" rel="noopener">GitHub</a> para que cualquiera pueda comprobar qué hace con el archivo. También podés comprobarlo sin leer código: cargá la página, cortá internet y convertí un resumen.</p>
+  <h2>Lo que no es</h2>
+  <p>{NAME} no está vinculado con ningún banco, tarjeta ni con ARCA, y no es asesoramiento contable ni impositivo. Está en prueba: revisá siempre el resultado contra el resumen original. Ver <a href="/terminos/">Términos</a> y <a href="/privacidad/">Privacidad</a>.</p>
+  <h2>Contacto</h2>
+  <p>Escribinos a <a href="mailto:{CONTACT}">{CONTACT}</a>: un resumen que no sale bien, un banco que falta o cualquier duda.</p>
+  </section>'''
+    page('acerca', f'Quiénes somos | {NAME}', f'Quién hace {NAME}, cómo lee tu resumen sin subirlo, cómo lo probamos y cómo contactarnos.', body, '/acerca',
+         ld=[ORG_LD, {'@context': 'https://schema.org', '@type': 'AboutPage', 'url': SITE + '/acerca/', 'name': f'Quiénes somos | {NAME}', 'inLanguage': 'es-AR',
+                      'isPartOf': {'@id': SITE_ID}, 'about': {'@id': ORG_ID}}, crumbs(('Inicio', '/'), ('Quiénes somos', '/acerca/'))])
 
 def privacy():
     body = f'''  <h1>Política de privacidad</h1>
@@ -660,7 +710,7 @@ def terms():
     page('terminos', f'Términos de uso | {NAME}', 'Términos de uso de Renglón, el conversor gratuito de resúmenes bancarios y de tarjeta de crédito en PDF a Excel.', body, '/terminos')
 
 def not_found():
-    page('404', f'Página no encontrada | {NAME}', 'Esta página no existe.', '''  <h1>Página no encontrada</h1>
+    page('404', f'Página no encontrada | {NAME}', f'Esta página no existe o cambió de lugar. Desde acá podés pasar tu resumen a Excel o sumar tus percepciones con {NAME}.', '''  <h1>Página no encontrada</h1>
   <p class="lede">Esta página no existe o cambió de lugar.</p>
   <ul>
     <li><a href="/">Pasar un resumen a Excel</a></li>
@@ -670,8 +720,8 @@ def not_found():
   </ul>''', '/404', index=False)
 
 def sitemap():
-    urls = ['/', '/percepciones/', '/percepciones/devolucion/', '/siradig/', '/bancos/', *[f'/bancos/{b["slug"]}/' for b in BANKS], '/preguntas/', '/privacidad/', '/terminos/']
-    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod></url>\n' for u in urls) + '</urlset>\n'
+    # every page built with index=True, and only those (a noindex page in the sitemap sends search engines mixed signals)
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{SITE}{u}</loc><lastmod>{m}</lastmod></url>\n' for u, m in INDEXED.items()) + '</urlset>\n'
     (ROOT / 'sitemap.xml').write_text(xml)
     # AI search and assistant crawlers are welcome: named one by one so a rule meant for them (Cloudflare's, for example) is easy to spot.
     # A crawler follows only the most specific group that names it, so each group repeats the private paths.
@@ -711,6 +761,7 @@ def llms():
 - [Bancos y tarjetas]({SITE}/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes]({SITE}/preguntas/)
 - [Privacidad]({SITE}/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.
+- [Quiénes somos]({SITE}/acerca/): quién hace {NAME}, cómo se prueba y cómo contactarnos.
 
 ## Una página por banco
 {chr(10).join(f'- [Resumen de {b["name"]} a Excel]({SITE}/bancos/{b["slug"]}/)' for b in BANKS)}
@@ -720,5 +771,5 @@ def llms():
 """
     (ROOT / 'llms.txt').write_text(txt)
 
-home(); perc_page(); guide_page(); siradig_page(); bank_pages(); faq(); privacy(); terms(); not_found(); sitemap(); llms()
+home(); perc_page(); guide_page(); siradig_page(); bank_pages(); faq(); about(); privacy(); terms(); not_found(); sitemap(); llms()
 print('pages built')
