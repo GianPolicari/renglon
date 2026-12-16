@@ -280,6 +280,25 @@ print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;scri
     global.fetch = realFetch;
   }
 
+  console.log('\n== daily caps: one counter row, never a count of the day\'s rows');
+  {
+    // a D1 stand-in whose daily counter answers n; every statement is recorded
+    const capped = n => { const db = mockDB(), seen = []; const prep = db.prepare.bind(db);
+      db.prepare = sql => { seen.push(sql); const st = prep(sql); if (/INTO rs_daily/.test(sql)) st.first = async () => ({ n }); return st; }; db.seen = seen; return db; };
+    const ev = { type: 'view', page: '/' };
+    const under = ENV({ DB: capped(1) });
+    await call(post(SITE + '/api/event', ev), under);
+    ok(inserted(under).length === 1, 'an event under the cap is stored');
+    ok(!under.DB.seen.some(s => /COUNT\(/i.test(s)), 'storing an event does not count the day\'s rows (that read every row of the day each time)');
+    ok(under.DB.seen.some(s => /INSERT INTO rs_daily .*ON CONFLICT .*RETURNING n/.test(s)), 'it adds one to the day\'s counter instead');
+    const over = ENV({ DB: capped(1e9) });
+    const r = await (await call(post(SITE + '/api/event', ev), over)).json();
+    ok(inserted(over).length === 0 && r.stored === false, 'past the cap nothing is stored');
+    const lay = ENV({ DB: capped(1e9) });
+    await call(post(SITE + '/api/layout', { layout: 'H Fecha@40 Saldo@500\nR D@40 M@500' }), lay);
+    ok(inserted(lay).length === 0, 'past the layouts cap no layout is stored');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');
   process.exit(fails ? 1 : 0);
 })();

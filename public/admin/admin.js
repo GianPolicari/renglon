@@ -49,7 +49,8 @@
   const ASK = { chatgpt: 'https://chatgpt.com/?q=', perplexity: 'https://www.perplexity.ai/search?q=', claude: 'https://claude.ai/new?q=', copilot: 'https://copilot.microsoft.com/?q=', google_ai: 'https://www.google.com/search?udm=50&q=' };
   const day = ts => ts ? new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '–';
   const when = ts => ts ? new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
-  function link(href, text) { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
+  function link(href, text) { const a = el('a', text); if (!/^https?:\/\//i.test(String(href))) return a;   // mentions come from outside feeds: only web addresses become links
+    a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
   function aiLinks() {
     const q = $('#aiQ').value, box = $('#aiLinks'); box.replaceChildren();
     for (const [k, base] of Object.entries(ASK)) { const a = link(base + encodeURIComponent(q), 'Ask ' + ENGINE[k]); a.className = 'btn'; box.append(a); }
