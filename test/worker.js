@@ -248,14 +248,18 @@ print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;scri
     ok(out === 'noformula escaped', 'valid zip and XML, text escaped, a cell starting with = stays text: ' + out);
   }
 
-  // the panel opens at renglon.com.ar/admin too, kept out of search engines and caches; the test copy still cannot write
+  // the panel lives only on admin.renglon.com.ar: renglon.com.ar/admin sends you there and the public site serves no panel data
   {
-    const assets = { fetch: async () => new Response('<!doctype html><html><body>Renglón admin</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) };
-    const r = await W.fetch(new Request('https://renglon.com.ar/admin/'), ENV({ ASSETS: assets }), { waitUntil() {} });
-    ok(r.status === 200 && /admin/.test(await r.text()) && r.headers.get('X-Robots-Tag') === 'noindex, nofollow' && r.headers.get('Cache-Control') === 'no-store', 'renglon.com.ar/admin opens the panel, noindex and not cached');
+    for (const u of ['https://renglon.com.ar/admin', 'https://renglon.com.ar/admin/']) {
+      const r = await W.fetch(new Request(u), ENV(), { waitUntil() {} });
+      ok(r.status === 301 && r.headers.get('Location') === 'https://admin.renglon.com.ar/', u + ' redirects to the admin host');
+    }
+    const auth = { Authorization: 'Bearer ' + 'x'.repeat(32) };
     const envP = ENV();
-    const w = await W.fetch(post('https://renglon.com.ar/api/admin/aicheck', { engine: 'claude', result: 'named' }, { Authorization: 'Bearer ' + 'x'.repeat(32) }), envP, { waitUntil() {} });
-    ok(w.status === 200 && envP.DB.writes.length === 1, 'admin write from the panel on the public site');
+    const w = await W.fetch(post('https://renglon.com.ar/api/admin/aicheck', { engine: 'claude', result: 'named' }, auth), envP, { waitUntil() {} });
+    ok(w.status === 403 && envP.DB.writes.length === 0, 'no admin write through the public site');
+    ok((await W.fetch(new Request('https://renglon.com.ar/api/admin/feed', { headers: auth }), ENV(), { waitUntil() {} })).status === 403, 'no admin data through the public site');
+    ok((await W.fetch(new Request('https://test.renglon.com.ar/api/admin/feed', { headers: auth }), ENV(), { waitUntil() {} })).status === 403, 'no admin data through the test copy');
     ok(/^Disallow: \/admin$/m.test(read('public/robots.txt')), 'robots.txt keeps /admin out of search engines');
   }
   console.log('\n== IndexNow and the daily scan');
@@ -278,6 +282,18 @@ print('formula' if '<f>' in s else 'noformula', 'escaped' if 'A &amp; B &lt;scri
     ok(!('reddit' in scan.sources), 'Reddit, which refuses cloud servers, is not asked');
     ok(env3.DB.writes.some(w => /DELETE FROM rs_crawl WHERE ts < \?/.test(w.sql)) && env3.DB.writes.some(w => /DELETE FROM rs_mentions WHERE first_seen < \?/.test(w.sql)), 'the daily scan deletes crawler visits and mentions older than 24 months');
     global.fetch = realFetch;
+  }
+
+  console.log('\n== "Avisame": only which tool, from a closed list');
+  {
+    const e1 = ENV(); await call(post(SITE + '/api/event', { type: 'notify', tool: 'siradig' }), e1);
+    ok(inserted(e1).length === 1 && row(inserted(e1)[0]).tool === 'siradig', 'a notify for SiRADIG is stored with its tool');
+    const e2 = ENV(); await call(post(SITE + '/api/event', { type: 'notify', tool: 'alguien@mail.com' }), e2);
+    ok(row(inserted(e2)[0]).tool === null, 'anything else in tool is dropped');
+    const e3 = ENV(); await call(post(SITE + '/api/event', { type: 'view', tool: 'siradig' }), e3);
+    ok(row(inserted(e3)[0]).tool === null, 'tool is kept only on notify events');
+    const pages = ['index.html', 'siradig/index.html'].map(f => read('public/' + f)).join('');
+    ok([...pages.matchAll(/data-notify="([^"]+)"/g)].every(m => ['siradig', 'monotributo'].includes(m[1])) && /data-notify="siradig"/.test(pages) && /data-notify="monotributo"/.test(pages), 'the pages send only tools the server takes');
   }
 
   console.log('\n== daily caps: one counter row, never a count of the day\'s rows');

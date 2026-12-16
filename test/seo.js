@@ -31,6 +31,12 @@ for (const f of pages) {
   ok(t.length === 1 && t[0].length >= 10 && t[0].length <= 70, `${name}: one <title> of 10 to 70 characters (${t[0] && t[0].length})`);
   ok(d.length === 1 && d[0].length >= 50 && d[0].length <= 170, `${name}: one meta description of 50 to 170 characters (${d[0] && d[0].length})`);
   ok((html.match(/<h1[\s>]/g) || []).length === 1, `${name}: exactly one <h1>`);
+  // link preview: one image, a file the site serves, 1200x630 as declared (pages people share get their own, see tools/make_images.py)
+  const og = all(/<meta property="og:image" content="([^"]+)">/g, html);
+  const ogFile = og.length === 1 && og[0].startsWith(SITE + '/') ? path.join(PUB, og[0].slice(SITE.length + 1)) : null;
+  const dims = ogFile && fs.existsSync(ogFile) ? (b => [b.readUInt32BE(16), b.readUInt32BE(20)])(fs.readFileSync(ogFile)) : null;
+  ok(dims && dims[0] === 1200 && dims[1] === 630, `${name}: og:image exists and is 1200x630 (${og[0]})`);
+  if (/\/(percepciones|siradig|bancos\/[a-z-]+)\/$/.test(url || '')) ok(!og[0].endsWith('/og.png'), `${name}: has its own link preview`);
   ok(!/nosnippet|noarchive|nocache|max-snippet/i.test(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')),
      `${name}: nothing that stops search engines or AI answers from quoting the page (nosnippet, noarchive, nocache)`);
   if (indexable) {

@@ -3,8 +3,9 @@
   'use strict';
   const P = window.ResumenParser;
   const APP_VERSION = '0.1.0';
-  // PDF.js (ES module) and its worker are fetched once the page is idle, so a conversion also works with the
-  // network off: anyone can load the page, cut the connection and convert to see that nothing is sent.
+  // PDF.js (ES module) and its worker (about 1.7 MB) are fetched at the first sign of a person on the page (the mouse moves,
+  // a tap, a key, a scroll, a file dragged in), so a conversion also works with the network off: anyone can load the page,
+  // cut the connection and convert to see that nothing is sent. Programs that only load the page never fetch it.
   let pdfjsLoading = null;
   function pdfLib() {
     if (!pdfjsLoading) {
@@ -15,8 +16,9 @@
     }
     return pdfjsLoading;
   }
-  const warmUp = () => { pdfLib().catch(() => {}); };
-  if ('requestIdleCallback' in window) requestIdleCallback(warmUp, { timeout: 4000 }); else setTimeout(warmUp, 2000);
+  const WARM_ON = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'scroll', 'wheel', 'dragenter', 'focusin'];
+  const warmUp = () => { WARM_ON.forEach(t => removeEventListener(t, warmUp, true)); pdfLib().catch(() => {}); };
+  WARM_ON.forEach(t => addEventListener(t, warmUp, { capture: true, passive: true }));
   // pages carry different parts of the converter (the percepciones page has no balance check, download or rows):
   // a part that is not on the page is a detached stand-in, so the code that fills it does nothing
   const absent = new Map();
@@ -266,6 +268,7 @@
     $('#results').open = st !== 'ok';
     const [pcls, ptxt] = STATE[st] || STATE['no-total'];
     $('#sumState').className = 'pill ' + pcls; $('#sumState').textContent = (st === 'ok' ? '✓ ' : '') + ptxt;
+    $('#convShare').hidden = isSample || !n;   // pass the site on (only its link) after a real statement
     const q = $('#tfb'); q.hidden = isSample || !n; delete q.dataset.done;
     q.querySelector('.fbq').textContent = '¿Los saldos coinciden con tu resumen?'; q.querySelectorAll('button').forEach(b => { b.hidden = false; });
 
@@ -303,6 +306,7 @@
     tb.appendChild(frag);
   }
   $('#onlyFlag').addEventListener('change', renderRows);
+  $('#convWa').addEventListener('click', () => T('share', { format: 'whatsapp' }));
 
   // ---- exports ----
   // the movements table; money: indexes of the columns that get a total
@@ -609,7 +613,6 @@
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { take(e.dataTransfer.files); });
-  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
 
   const SAMPLES = { cuenta: '/samples/sample_cuenta.pdf', importe: '/samples/sample_cuenta_importe.pdf', tarjeta: '/samples/sample_tarjeta.pdf', percepciones: '/samples/sample_tarjeta_consolidado.pdf' };
   async function demo(key) {

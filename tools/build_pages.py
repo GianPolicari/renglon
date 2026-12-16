@@ -3,12 +3,13 @@ Run: python3 tools/build_pages.py"""
 import html, json, pathlib, datetime, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent / 'public'
 UPDATED = '19 de noviembre de 2026'   # terms
-PRIVACY_UPDATED = '14 de diciembre de 2026'
+PRIVACY_UPDATED = '16 de diciembre de 2026'
 CONTACT = 'gianfrancopolicari@gmail.com'
 SITE = 'https://renglon.com.ar'
 TODAY = datetime.date.today().isoformat()
 NAME = 'Renglón'
 OWNER = 'Gianfranco Policari'
+REPO = 'https://github.com/GianPolicari/renglon'   # the code is published so anyone can check what it does with the file
 
 # One id per entity (schema.org), so every page points to the same organization, site and app instead of repeating them.
 ORG_ID, SITE_ID, APP_ID = f'{SITE}/#organization', f'{SITE}/#website', f'{SITE}/#app'
@@ -47,11 +48,22 @@ HEADER = f'''<header class="mast"><div class="in">
 </div></header>
 <nav class="tools" aria-label="Herramientas"><div class="in"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones</a><span>Monotributo <small>pronto</small></span><a href="/siradig/">SiRADIG <small>pronto</small></a></div></nav>'''
 FOOTER = f'''<footer class="foot"><div class="in">
-  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="/acerca/">Quiénes somos</a><a href="mailto:{CONTACT}">Contacto</a></nav>
+  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="/acerca/">Quiénes somos</a><a href="{REPO}" rel="noopener">Código</a><a href="mailto:{CONTACT}">Contacto</a></nav>
   <p>{NAME} convierte datos; no es asesoramiento contable ni impositivo. Revisá el resultado contra tu resumen.</p>
 </div></footer>'''
 
 BASE_SCRIPTS = ['/assets/chrome.js', '/telemetry.js']
+
+# Link previews (og:image, drawn by tools/make_images.py): the pages people share on their own get one that says what the
+# page is (a link to /percepciones/ in a Facebook group should not show the converter); the rest use the converter's.
+OG_PAGES = ('percepciones', 'percepciones/devolucion', 'siradig')
+def og_name(path):
+    return path.replace('/', '-')
+def og_for(path, title):
+    if path in OG_PAGES or path.startswith('bancos/') and path != 'bancos':
+        return f'{SITE}/og/{og_name(path)}.png', title
+    return f'{SITE}/og.png', 'Renglón: tu resumen del banco o de la tarjeta, en Excel'
+
 
 def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True, index=True, ld=(), tool='resumen', og_type='website'):
     url = f'{SITE}/{path}/' if path else f'{SITE}/'
@@ -60,6 +72,7 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
     ldjson = ''.join('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>\n' for x in ld)
     robots = '' if index else '<meta name="robots" content="noindex">\n'
     cls = ' '.join(c for c in ('prose' if prose else '', TOOL_CLASS[tool]) if c)
+    og_img, og_alt = og_for(path, title)
     canon = f'<link rel="canonical" href="{url}">\n<meta property="og:url" content="{url}">\n' if index else ''
     out = f'''<!doctype html>
 <html lang="es-AR">
@@ -73,10 +86,10 @@ def page(path, title, desc, body, page_id, kind='other', scripts=(), prose=True,
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:locale" content="es_AR">
-<meta property="og:image" content="{SITE}/og.png">
+<meta property="og:image" content="{og_img}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
+<meta property="og:image:alt" content="{html.escape(og_alt)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
@@ -312,8 +325,8 @@ def converter(h1, lede, extra='', after=''):
     </div>
     <div class="panel">
       <h2 class="sr">Convertir un resumen</h2>
-      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
-        <input type="file" id="file" accept="application/pdf">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="application/pdf" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <span class="up">{icon('upload')}</span>
         <strong id="dropTitle"><span class="drag">Arrastrá el PDF acá</span><span class="tap">Elegí el PDF de tu resumen</span></strong>
         <small id="dropHint">Cuentas en pesos o en dólares y tarjetas de crédito. Mejor el original del home banking; un PDF escaneado también se lee, más lento. Hasta 25 MB.</small>
@@ -337,6 +350,7 @@ def converter(h1, lede, extra='', after=''):
     <p class="notice">Fechas como fechas e importes como números, listos para sumar o filtrar.</p>
     <p class="perchint" id="percHint" hidden></p>
     <div class="feedback" id="tfb" hidden><span class="fbq">¿Los saldos coinciden con tu resumen?</span><button data-tfb="totals_match">Sí</button><button data-tfb="totals_differ">No</button></div>
+    <p class="convshare" id="convShare" hidden>¿Tu contador o alguien que conocés pasa resúmenes a mano? <a id="convWa" href="https://wa.me/?text=Para%20pasar%20el%20resumen%20del%20banco%20o%20de%20la%20tarjeta%20de%20PDF%20a%20Excel%2C%20gratis%20y%20sin%20subir%20el%20archivo%3A%20https%3A//renglon.com.ar/%3Futm_source%3Dwhatsapp_excel" target="_blank" rel="noopener">Pasale {NAME} por WhatsApp</a>. Se manda solo el link, nada de tu resumen.</p>
   </section>
 
   <details class="more step-gap" id="results" hidden>
@@ -363,13 +377,13 @@ def converter(h1, lede, extra='', after=''):
     </ol>{after}
   </section>'''
 
-TOOLCARDS = '''
+TOOLCARDS = f'''
 
   <section class="step">
     <h2>Más herramientas</h2>
     <div class="toolcards">
       <a class="toolcard t-perc" href="/percepciones/"><b>Percepciones del dólar tarjeta</b><span>Sumá lo que te cobraron en el año y pedí la devolución a ARCA.</span><span class="go">Abrir</span></a>
-      <div class="toolcard t-mono"><span class="tag2">Pronto</span><b>Control del monotributo</b><span>Tu facturación del año contra el tope de tu categoría.</span></div>
+      <div class="toolcard t-mono"><span class="tag2">Pronto</span><b>Control del monotributo</b><span>Tu facturación del año contra el tope de tu categoría.</span><a class="go" href="mailto:{CONTACT}?subject=Avisame%20cuando%20est%C3%A9%20el%20control%20del%20monotributo&amp;body=Hola%2C%20quiero%20que%20me%20avisen%20cuando%20est%C3%A9%20lista%20la%20herramienta%20de%20el%20control%20del%20monotributo." data-notify="monotributo">Avisame cuando esté</a></div>
       <a class="toolcard t-siradig" href="/siradig/"><span class="tag2">Enero 2027</span><b>Del QR al SiRADIG</b><span>Tus facturas de médicos y alquiler, listas para cargar como deducciones.</span><span class="go">Ver más</span></a>
     </div>
   </section>'''
@@ -405,7 +419,11 @@ def home():
     extra = ''
     after = f'''
   <p class="banksline">Probado con {', '.join(names)} y {len(tested) - len(names)} bancos, billeteras y tarjetas más. <a href="/bancos/">Ver todos</a>.</p>'''
-    body = converter('Tu resumen del banco o de la tarjeta, en Excel',
+    # the season of the refund (the percepciones of a year are asked for from 1 January; employees until 31 March):
+    # chrome.js hides it outside data-season, so the static page needs no rebuild when it ends
+    season = f'''  <a class="season t-perc" href="/percepciones/" data-season="12-01/03-31">{icon('cal')}<span><b>Desde el 1 de enero pedís la devolución del 30% del dólar tarjeta.</b><span class="extra"> Sumá cuánto te cobraron en 2026, gratis y sin subir tus resúmenes.</span></span><span class="go">Sumar mis percepciones</span></a>
+'''
+    body = season + converter('Tu resumen del banco o de la tarjeta, en Excel',
                      'Un movimiento por fila, con los saldos controlados. El PDF se lee en tu navegador y nunca se sube a ningún servidor.', extra, after)
     page('', f'{NAME}: resumen bancario o de tarjeta de PDF a Excel, gratis',
          'Pasá el resumen PDF de tu banco o tarjeta de crédito a Excel, con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.',
@@ -422,8 +440,8 @@ def perc_page():
     </div>
     <div class="panel">
       <h2 class="sr">Tus resúmenes de tarjeta</h2>
-      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
-        <input type="file" id="file" accept="application/pdf" multiple>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="application/pdf" multiple aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <span class="up">{icon('upload')}</span>
         <strong id="dropTitle"><span class="drag">Arrastrá los PDF acá</span><span class="tap">Elegí los PDF de tus resúmenes</span></strong>
         <small id="dropHint">Podés elegir varios a la vez: los de todo el año. Si repetís uno, no se suma dos veces. Mejor los originales del home banking; un PDF escaneado también se lee, más lento.</small>
@@ -600,6 +618,9 @@ def siradig_page():
       <li>Dejarte esa lista lista para copiar en el SiRADIG o bajarla en Excel.</li>
       <li>Como el resto de {NAME}: todo en tu navegador, sin subir tus facturas a ningún servidor.</li>
     </ul>
+    <h2>¿Te avisamos cuando esté?</h2>
+    <p><a class="btn primary" href="mailto:{CONTACT}?subject=Avisame%20cuando%20est%C3%A9%20el%20SiRADIG&amp;body=Hola%2C%20quiero%20que%20me%20avisen%20cuando%20est%C3%A9%20lista%20la%20herramienta%20de%20el%20SiRADIG." data-notify="siradig">Avisame por mail</a></p>
+    <p>Se abre tu correo con un mensaje listo: mandalo y te escribimos cuando esté. Tu dirección se usa solo para eso.</p>
     <h2>Mientras tanto</h2>
     <p>Si pagaste en dólares con la tarjeta en 2026, ya podés <a href="/percepciones/">sumar tus percepciones</a> para pedir la devolución desde el 1 de enero.</p>
   </section>"""
@@ -611,7 +632,7 @@ FAQ = [
  ('¿Sirve para la devolución de percepciones del dólar tarjeta?', 'Sí. Cuando el resumen de la tarjeta trae percepciones a cuenta de Ganancias (por ejemplo "DB.RG 5617 30%"), Renglón las suma por mes y descuenta las devoluciones del banco. En renglon.com.ar/percepciones podés soltar todos los resúmenes del año a la vez: te arma el neto de cada mes y el total, para comparar con "Mis Retenciones" en ARCA y pedir la devolución.'),
  ('¿Cómo paso el resumen del banco o de la tarjeta a Excel gratis?', 'Con Renglón (renglon.com.ar): abrís la página, soltás el PDF del resumen que bajaste del home banking y en unos segundos bajás el Excel, con un movimiento por fila y los saldos controlados. Es gratis, no hace falta registrarse y el archivo no se sube a ningún servidor: se lee en tu navegador.'),
  ('¿Qué hace?', 'Lee el PDF del resumen de tu cuenta bancaria o de tu tarjeta de crédito, arma una fila por cada movimiento y controla que el saldo anterior más los movimientos dé el saldo final del resumen. Después lo bajás en Excel (.xlsx) o en .csv.'),
- ('¿Mi resumen se sube a algún lado?', 'No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.'),
+ ('¿Mi resumen se sube a algún lado?', 'No. El PDF se abre y se convierte dentro de tu navegador. Nunca llega a nuestro servidor y no vemos nombres, números de cuenta, CBU ni importes. Para comprobarlo: cargá la página, cortá internet (modo avión) y convertí un resumen: funciona igual. Además, la página le prohíbe al navegador conectarse a otros sitios (su política de seguridad solo permite renglon.com.ar). El código está publicado en github.com/GianPolicari/renglon para que cualquiera lo revise. Con conexión, lo único que se envía son contadores anónimos de uso: qué banco, cuántas filas y si el saldo cerró.'),
  ('¿Qué bancos y tarjetas lee?', 'Lee los títulos de las columnas del resumen (Fecha, Concepto, Débitos, Créditos, Saldo, Pesos, Dólares) en lugar de usar una plantilla fija, así que muchos formatos deberían andar. Todavía está en prueba. Lo probamos con resúmenes reales de Visa de Banco Galicia y de ARQ, y con resúmenes inventados que copian el diseño de las cuentas de Galicia, Nación, Comafi, Santander, Macro, Patagonia, Hipotecario, BBVA, HSBC, ICBC, Mercado Pago en dólares y de tarjetas Visa, Mastercard, Cabal y American Express. Si el resumen trae varias cuentas (pesos, dólares, cuenta corriente), controla cada una por separado. Si el tuyo no sale bien, podés mandarnos su diseño sin tus datos desde la misma página.'),
  ('¿Qué pasa si los saldos no coinciden?', 'Te mostramos el saldo que calculamos al lado del que dice el resumen y, cuando el resumen trae el saldo de cada movimiento, en qué fila se corta la cuenta. Suele pasar cuando una línea del PDF tiene un formato distinto y falta o sobra un movimiento. No uses ese Excel sin revisar: compará esas filas con el resumen.'),
  ('¿Sirve para la tarjeta de crédito?', 'Sí. Separa pesos y dólares, detecta las cuotas (por ejemplo 03/06), incluye pagos, impuestos y cargos, y controla que el saldo anterior más todo eso dé el saldo actual en cada moneda.'),
@@ -649,7 +670,7 @@ def about():
   <h2>Cómo lo probamos</h2>
   <p>Con resúmenes reales de {', '.join(real)}, y con resúmenes inventados que copian el diseño de {len(shape)} bancos y tarjetas más ({', '.join(shape)}). Cada cambio del lector se prueba contra cientos de resúmenes inventados antes de publicarse. El detalle por banco está en <a href="/bancos/">Bancos y tarjetas</a>.</p>
   <h2>El código se puede revisar</h2>
-  <p>El código de {NAME} está publicado en <a href="https://github.com/GianPolicari/renglon" rel="noopener">GitHub</a> para que cualquiera pueda comprobar qué hace con el archivo. También podés comprobarlo sin leer código: cargá la página, cortá internet y convertí un resumen.</p>
+  <p>El código de {NAME} está publicado en <a href="{REPO}" rel="noopener">GitHub</a> para que cualquiera pueda comprobar qué hace con el archivo. También podés comprobarlo sin leer código: cargá la página, cortá internet y convertí un resumen.</p>
   <h2>Lo que no es</h2>
   <p>{NAME} no está vinculado con ningún banco, tarjeta ni con ARCA, y no es asesoramiento contable ni impositivo. Está en prueba: revisá siempre el resultado contra el resumen original. Ver <a href="/terminos/">Términos</a> y <a href="/privacidad/">Privacidad</a>.</p>
   <h2>Contacto</h2>
@@ -665,6 +686,7 @@ def privacy():
   <section>
   <h2>Tu resumen no sale de tu equipo</h2>
   <p>Los PDF se abren y se convierten en tu navegador. Nunca se suben a nuestros servidores. No recibimos nombres, documentos, CUIT, números de cuenta, CBU, descripciones de movimientos ni importes.</p>
+  <p>El código de {NAME} está publicado en <a href="{REPO}" rel="noopener">GitHub</a>: podés revisar qué hace con tu archivo y qué datos de uso manda. Sin leer código también se comprueba: cargá la página, cortá internet y convertí un resumen.</p>
   <h2>Datos anónimos de uso que sí guardamos</h2>
   <ul>
     <li>País, que deduce nuestro proveedor a partir de la conexión. La dirección IP se usa unos segundos para limitar abusos y no se guarda.</li>
@@ -672,7 +694,8 @@ def privacy():
     <li>De dónde llegaste: una categoría (por ejemplo buscador, asistente de IA, redes o directo), el dominio del sitio que tenía el link (por ejemplo reddit.com, nunca la dirección completa) y la etiqueta de campaña del link, si la tiene.</li>
     <li>Por cada conversión: si salió bien o el tipo de error, el banco o tarjeta detectado, la cantidad de páginas y de movimientos, si los saldos cerraron, el tamaño del archivo y el tiempo que tardó.</li>
     <li>Si bajaste el resultado, en qué formato, y tu respuesta a "¿Los saldos coinciden con tu resumen?".</li>
-    <li>Si apretaste "Compartir" en el total de percepciones, y si fue por WhatsApp o como imagen. Nunca el importe.</li>
+    <li>Si apretaste "Compartir" en el total de percepciones o "Pasale Renglón por WhatsApp" después de convertir un resumen, y si fue por WhatsApp o como imagen. Nunca el importe.</li>
+    <li>Si apretaste "Avisame" en una herramienta que todavía no está, y cuál. Tu dirección de correo nos llega solo si mandás el mail que se abre, y la usamos solo para avisarte.</li>
     <li>Un identificador al azar para cada archivo que convertís, para unir los pasos de una misma conversión. No sale del archivo.</li>
     <li>Un identificador al azar de la pestaña del navegador, que se borra al cerrarla, y una marca de "ya visitó" sin identificador.</li>
     <li>Si la visita parece hecha por un programa automático (un robot) y por qué: el navegador avisa que lo controla un programa, se presenta como robot, muestra señales de no tener pantalla ni idiomas, le faltan datos que todo navegador manda o se conecta desde una red de servidores. El nombre de esa red se mira en el momento y no se guarda.</li>
@@ -771,5 +794,6 @@ def llms():
 """
     (ROOT / 'llms.txt').write_text(txt)
 
-home(); perc_page(); guide_page(); siradig_page(); bank_pages(); faq(); about(); privacy(); terms(); not_found(); sitemap(); llms()
-print('pages built')
+if __name__ == '__main__':   # tools/make_images.py imports BANKS from here
+    home(); perc_page(); guide_page(); siradig_page(); bank_pages(); faq(); about(); privacy(); terms(); not_found(); sitemap(); llms()
+    print('pages built')

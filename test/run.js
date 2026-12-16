@@ -1,6 +1,11 @@
 // Reads every sample statement with the same parser the site uses and compares with what the generator wrote.
 const fs = require('fs'), path = require('path');
-const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+// the PDF.js the site serves (public/vendor/pdfjs), so the tests read exactly what the page reads
+let pdfjsP = null;
+const pdfLib = () => pdfjsP || (pdfjsP = import(path.join(__dirname, '..', 'public', 'vendor', 'pdfjs', 'pdf.min.mjs')).then(m => {
+  m.GlobalWorkerOptions.workerSrc = path.join(__dirname, '..', 'public', 'vendor', 'pdfjs', 'pdf.worker.min.mjs');
+  return m;
+}));
 const P = require('../public/resumen.js');
 const expected = JSON.parse(fs.readFileSync(path.join(__dirname, 'expected.json'), 'utf8'));
 let fails = 0;
@@ -8,7 +13,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
 const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
 
 async function pagesOf(file) {
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(file)), isEvalSupported: false, verbosity: 0 }).promise;
+  const doc = await (await pdfLib()).getDocument({ data: new Uint8Array(fs.readFileSync(file)), isEvalSupported: false, verbosity: 0 }).promise;
   const pages = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const tc = await (await doc.getPage(i)).getTextContent();

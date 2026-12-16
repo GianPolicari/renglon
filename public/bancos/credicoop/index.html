@@ -12,10 +12,10 @@
 <meta property="og:title" content="Resumen de Banco Credicoop a Excel, gratis | Renglón">
 <meta property="og:description" content="Pasá el resumen PDF de tu Banco Credicoop a Excel con un movimiento por fila y control de saldos. Gratis y sin subir el archivo.">
 <meta property="og:locale" content="es_AR">
-<meta property="og:image" content="https://renglon.com.ar/og.png">
+<meta property="og:image" content="https://renglon.com.ar/og/bancos-credicoop.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Renglón: tu resumen bancario o de tarjeta, de PDF a Excel">
+<meta property="og:image:alt" content="Resumen de Banco Credicoop a Excel, gratis | Renglón">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14171d" media="(prefers-color-scheme: dark)">
@@ -50,8 +50,8 @@
     </div>
     <div class="panel">
       <h2 class="sr">Convertir un resumen</h2>
-      <label class="drop" id="drop" tabindex="0" role="button" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
-        <input type="file" id="file" accept="application/pdf">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="application/pdf" aria-labelledby="dropTitle dropBtn" aria-describedby="dropHint">
         <span class="up"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span>
         <strong id="dropTitle"><span class="drag">Arrastrá el PDF acá</span><span class="tap">Elegí el PDF de tu resumen</span></strong>
         <small id="dropHint">Cuentas en pesos o en dólares y tarjetas de crédito. Mejor el original del home banking; un PDF escaneado también se lee, más lento. Hasta 25 MB.</small>
@@ -87,6 +87,7 @@
     <p class="notice">Fechas como fechas e importes como números, listos para sumar o filtrar.</p>
     <p class="perchint" id="percHint" hidden></p>
     <div class="feedback" id="tfb" hidden><span class="fbq">¿Los saldos coinciden con tu resumen?</span><button data-tfb="totals_match">Sí</button><button data-tfb="totals_differ">No</button></div>
+    <p class="convshare" id="convShare" hidden>¿Tu contador o alguien que conocés pasa resúmenes a mano? <a id="convWa" href="https://wa.me/?text=Para%20pasar%20el%20resumen%20del%20banco%20o%20de%20la%20tarjeta%20de%20PDF%20a%20Excel%2C%20gratis%20y%20sin%20subir%20el%20archivo%3A%20https%3A//renglon.com.ar/%3Futm_source%3Dwhatsapp_excel" target="_blank" rel="noopener">Pasale Renglón por WhatsApp</a>. Se manda solo el link, nada de tu resumen.</p>
   </section>
 
   <details class="more step-gap" id="results" hidden>
@@ -133,7 +134,7 @@
   </main>
 </div>
 <footer class="foot"><div class="in">
-  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="/acerca/">Quiénes somos</a><a href="mailto:gianfrancopolicari@gmail.com">Contacto</a></nav>
+  <nav aria-label="Más"><a href="/">Resumen a Excel</a><a href="/percepciones/">Percepciones del dólar tarjeta</a><a href="/percepciones/devolucion/">Cómo pedir la devolución</a><a href="/bancos/">Bancos y tarjetas</a><a href="/preguntas/">Preguntas frecuentes</a><a href="/privacidad/">Privacidad</a><a href="/terminos/">Términos</a><a href="/acerca/">Quiénes somos</a><a href="https://github.com/GianPolicari/renglon" rel="noopener">Código</a><a href="mailto:gianfrancopolicari@gmail.com">Contacto</a></nav>
   <p>Renglón convierte datos; no es asesoramiento contable ni impositivo. Revisá el resultado contra tu resumen.</p>
 </div></footer>
 <script src="/assets/chrome.js"></script>

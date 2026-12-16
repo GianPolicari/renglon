@@ -38,7 +38,7 @@ function page(kind) {
   document.body.dataset.page = kind;
   const ctx = { document, console, setTimeout, clearTimeout, URLSearchParams, TextEncoder, Blob, innerHeight: 800, location: { search: '' },
     performance: { now: () => Date.now() }, matchMedia: () => ({ matches: true }), CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
-    URL: { createObjectURL: b => { const u = 'blob:' + ++nb; blobs.set(u, b); return u; }, revokeObjectURL() {} }, fetch: () => Promise.reject(new Error('offline')), __pdfjs: fakePdfjs };
+    URL: { createObjectURL: b => { const u = 'blob:' + ++nb; blobs.set(u, b); return u; }, revokeObjectURL() {} }, fetch: () => Promise.reject(new Error('offline')), __pdfjs: fakePdfjs, addEventListener() {}, removeEventListener() {} };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
   for (const f of ['resumen.js', 'xlsx-lite.js']) vm.runInContext(fs.readFileSync(path.join(PUB, f), 'utf8'), ctx, { filename: f });

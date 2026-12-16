@@ -238,6 +238,7 @@
       list('#bots', bots.length ? bots : [{ bot: null, n: '' }], r => r.bot ? BOT_SHORT[r.bot] || r.bot : 'None in the last 7 days', r => r.n);
       for (const li of $('#bots').children) { const r = bots[[...$('#bots').children].indexOf(li)]; if (r && r.bot) li.title = BOT_WHY[r.bot] || r.bot; }
       list('#jserrors', s.jserrors, r => r.error || 'unknown', r => r.n);
+      list('#notify', (s.notify || []).length ? s.notify : [{ tool: null, n: '' }], r => r.tool ? ({ siradig: 'SiRADIG', monotributo: 'Monotributo' }[r.tool] || r.tool) : 'Nobody yet', r => r.n);
     } catch (e) { if (e.message === 'unauthorized') logout('That key was not accepted.'); }
   }
 
