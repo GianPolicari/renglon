@@ -23,6 +23,7 @@
 - [Bancos y tarjetas](https://renglon.com.ar/bancos/): qué se probó con cada banco, con una página por banco.
 - [Preguntas frecuentes](https://renglon.com.ar/preguntas/)
 - [Privacidad](https://renglon.com.ar/privacidad/): qué datos anónimos de uso se guardan; el archivo nunca.
+- [Quiénes somos](https://renglon.com.ar/acerca/): quién hace Renglón, cómo se prueba y cómo contactarnos.
 
 ## Una página por banco
 - [Resumen de Banco Galicia a Excel](https://renglon.com.ar/bancos/galicia/)
