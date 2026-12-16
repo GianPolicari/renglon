@@ -16,7 +16,8 @@ const MAX_BODY = 2048;                 // bytes per event
 // hard stop inside the D1 free plan, shared with Cleanbasis: each event writes about 5 rows (its row, 3 index entries,
 // the day's counter) of the 100,000 a day the plan allows
 const DAILY_EVENT_CAP = 15000;
-const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share', 'engage']);   // engage: first tap, click, key or scroll of a page view
+const TYPES = new Set(['view', 'select', 'convert', 'download', 'feedback', 'jserror', 'share', 'engage', 'notify']);   // engage: first tap, click, key or scroll of a page view; notify: "Avisame" on a tool that is not out yet
+const NOTIFY_TOOLS = new Set(['siradig', 'monotributo']);
 const OUTCOMES = new Set(['ok', 'mismatch', 'no_total', 'no_rows', 'no_text', 'error', 'password', 'too_large', 'too_many_pages', 'timeout', 'not_pdf', 'too_much_text', 'ocr_load']);
 // kind of statement: bank account or credit card
 const SOFTWARE = new Set(['cuenta', 'tarjeta', 'other']);
@@ -28,7 +29,7 @@ const REF_SOURCES = new Set(['direct', 'google', 'bing', 'duckduckgo', 'reddit',
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 const FEEDBACK = new Set(['totals_match', 'totals_differ']);
 // columns added after the first release; created on the fly if missing
-const EXTRA_COLUMNS = { sid: 'TEXT', fid: 'TEXT', ref: 'TEXT', utm: 'TEXT', device: 'TEXT', flagged: 'INTEGER', repeat_visit: 'INTEGER', feedback: 'TEXT', owner: 'INTEGER', bot: 'TEXT', ref_host: 'TEXT', browser: 'TEXT', browser_ver: 'INTEGER', os: 'TEXT', sig: 'INTEGER' };
+const EXTRA_COLUMNS = { sid: 'TEXT', fid: 'TEXT', ref: 'TEXT', utm: 'TEXT', device: 'TEXT', flagged: 'INTEGER', repeat_visit: 'INTEGER', feedback: 'TEXT', owner: 'INTEGER', bot: 'TEXT', ref_host: 'TEXT', browser: 'TEXT', browser_ver: 'INTEGER', os: 'TEXT', sig: 'INTEGER', tool: 'TEXT' };
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS rs_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -284,6 +285,7 @@ async function handleEvent(request, env) {
     ua: browserFamily(request.headers.get('User-Agent')),
     ...(({ browser, ver, os }) => ({ browser: e.br === 1 && browser === 'chrome' ? 'brave' : browser, browser_ver: ver, os }))(parseUA(request.headers.get('User-Agent'))),
     sig: int(e.sig, 255),
+    tool: type === 'notify' ? pick(e.tool, NOTIFY_TOOLS) : null,
     sid: rid(e.sid),
     fid: rid(e.fid),
     ref: pick(e.ref, REF_SOURCES),
@@ -345,14 +347,13 @@ async function handleAdmin(request, env, path) {
     const { success } = await env.ADMIN_LIMIT.limit({ key: ip });
     if (!success) return json({ error: 'rate' }, 429);
   }
+  // the panel's data is served only to the admin host, where the panel lives
+  if (!env.ADMIN_HOST || new URL(request.url).hostname.toLowerCase() !== String(env.ADMIN_HOST).toLowerCase()) return json({ error: 'host' }, 403);
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 24) return json({ error: 'admin_token_not_configured' }, 503);
   if (!token || !safeEqual(token, env.ADMIN_TOKEN)) return json({ error: 'unauthorized' }, 401);
   const db = env.DB;
   if (!db) return json({ error: 'no_database' }, 503);
-  // the few admin actions that write go only through the admin host, never through the test copy or the public site
-  // the few admin actions that write go only through the admin host or the public site (where the panel also opens), never the test copy
-  if (request.method === 'POST' && !(env.ADMIN_HOST && new URL(request.url).hostname.toLowerCase() === String(env.ADMIN_HOST).toLowerCase()) && !isProdHost(request, env)) return json({ error: 'host' }, 403);
   await ensureSchema(db);
 
   if (request.method === 'POST') {
@@ -424,7 +425,9 @@ async function handleAdmin(request, env, path) {
     const bots = (await db.prepare(`SELECT bot, COUNT(DISTINCT sid) AS n FROM rs_events WHERE type='view' AND bot IS NOT NULL AND COALESCE(owner, 0) = 0 AND ts>=? GROUP BY bot ORDER BY n DESC`).bind(week).all()).results;
     const human = await db.prepare(`SELECT COUNT(DISTINCT CASE WHEN type='view' THEN sid END) AS visits,
         COUNT(DISTINCT CASE WHEN type IN ('engage', 'select', 'convert', 'download', 'share', 'feedback') THEN sid END) AS engaged FROM rs_ext WHERE ts>=? AND sid IS NOT NULL`).bind(week).first();
-    return json({ funnel: r, refs, devices, jserrors, browsers, bots, human });
+    // people who asked to be told when a tool comes out ("Avisame"), from the start
+    const notify = (await db.prepare(`SELECT tool, COUNT(DISTINCT sid) AS n FROM rs_ext WHERE type='notify' AND tool IS NOT NULL GROUP BY tool ORDER BY n DESC`).all()).results;
+    return json({ funnel: r, refs, devices, jserrors, browsers, bots, human, notify });
   }
   return json({ error: 'not_found' }, 404);
 }
@@ -455,8 +458,9 @@ async function handlePage(request, env, url) {
     return Response.redirect(new URL('/', url), 302);
   }
   if (prod) {
-    // the panel also opens at renglon.com.ar/admin (the owner's usual address); its data still needs the ADMIN_TOKEN
-    if (isAdminPath) return withHeaders(await env.ASSETS.fetch(request), private_);
+    // the panel lives only on the admin host (its key is kept by the browser per site, so never on the public site's, and the
+    // admin host can sit behind Cloudflare Access); the owner's usual renglon.com.ar/admin is sent there
+    if (isAdminPath) return env.ADMIN_HOST ? Response.redirect(`https://${env.ADMIN_HOST}/`, 301) : json({ error: 'not_found' }, 404);
     return withHeaders(await env.ASSETS.fetch(request));
   }
   // test copy: same files, a visible notice on the converter and kept out of search engines

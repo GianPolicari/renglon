@@ -25,17 +25,18 @@
     try { await Promise.all(['600 120px "Fraunces"', '400 36px "Figtree"', '600 36px "Figtree"'].map(f => document.fonts.load(f))); } catch (e) {}
     const W = 1200, H = 630, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const x = cv.getContext('2d'), L = 80, serif = '600 {s}px "Fraunces", Georgia, serif', sans = '{w} {s}px "Figtree", system-ui, sans-serif';
-    x.fillStyle = '#102a43'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#a3803e'; x.fillRect(0, H - 14, W, 14);
+    // the site's colours (site.css): paper, ink, and the percepciones lavender
+    x.fillStyle = '#f7f6f2'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#4b4691'; x.fillRect(0, H - 14, W, 14);
     x.textBaseline = 'alphabetic';
-    x.fillStyle = '#ffffff'; x.font = serif.replace('{s}', 44); x.fillText('Renglón', L, 104);
-    x.fillStyle = 'rgba(255,255,255,.72)'; x.font = sans.replace('{w}', 400).replace('{s}', 26); x.textAlign = 'right'; x.fillText('renglon.com.ar', W - L, 104); x.textAlign = 'left';
-    x.fillStyle = 'rgba(255,255,255,.86)'; x.font = sans.replace('{w}', 400).replace('{s}', 40); x.fillText('Me cobraron', L, 222);
-    x.fillStyle = '#ffffff'; fit(x, pesos(c.neto), serif, 128, W - 2 * L); x.fillText(pesos(c.neto), L, 352);
-    x.fillStyle = 'rgba(255,255,255,.86)'; const sub = `de percepciones del dólar tarjeta${c.year ? ' en ' + c.year : ''}`;
+    x.fillStyle = '#1e2430'; x.font = serif.replace('{s}', 44); x.fillText('Renglón', L, 104);
+    x.fillStyle = '#5a6271'; x.font = sans.replace('{w}', 400).replace('{s}', 26); x.textAlign = 'right'; x.fillText('renglon.com.ar', W - L, 104); x.textAlign = 'left';
+    x.fillStyle = '#5a6271'; x.font = sans.replace('{w}', 400).replace('{s}', 40); x.fillText('Me cobraron', L, 222);
+    x.fillStyle = '#4b4691'; fit(x, pesos(c.neto), serif, 128, W - 2 * L); x.fillText(pesos(c.neto), L, 352);
+    x.fillStyle = '#1e2430'; const sub = `de percepciones del dólar tarjeta${c.year ? ' en ' + c.year : ''}`;
     fit(x, sub, sans.replace('{w}', 400), 40, W - 2 * L); x.fillText(sub, L, 418);
-    x.fillStyle = '#e0c48a'; x.font = sans.replace('{w}', 600).replace('{s}', 30); x.fillText('Se pueden pedir de vuelta a ARCA.', L, 520);
-    x.fillStyle = 'rgba(255,255,255,.86)'; x.font = sans.replace('{w}', 400).replace('{s}', 30);
+    x.fillStyle = '#4b4691'; x.font = sans.replace('{w}', 600).replace('{s}', 30); x.fillText('Se pueden pedir de vuelta a ARCA.', L, 520);
+    x.fillStyle = '#5a6271'; x.font = sans.replace('{w}', 400).replace('{s}', 30);
     x.fillText('Sumá las tuyas gratis en renglon.com.ar/percepciones', L, 566);
     return new Promise(res => cv.toBlob(b => res(b), 'image/png'));
   }
