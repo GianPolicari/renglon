@@ -402,7 +402,7 @@ def promo_video(cls, title, slug, text):
 
 def video_ld(name, desc, slug):
     return {'@context': 'https://schema.org', '@type': 'VideoObject', 'name': name, 'description': desc,
-            'thumbnailUrl': f'{SITE}/media/{slug}.jpg', 'contentUrl': f'{SITE}/media/{slug}.mp4', 'uploadDate': '2026-12-14', 'duration': 'PT30S', 'inLanguage': 'es-AR'}
+            'thumbnailUrl': f'{SITE}/media/{slug}.jpg', 'contentUrl': f'{SITE}/media/{slug}.mp4', 'uploadDate': '2026-12-14T12:00:00-03:00', 'duration': 'PT30S', 'inLanguage': 'es-AR'}
 
 EXCEL_VIDEO = promo_video('', 'Tu resumen a Excel, en 30 segundos', 'renglon-excel-30s',
     'Soltá el PDF del home banking y Renglón te arma un movimiento por fila, con fecha, detalle e importe. Además controla que los saldos cierren, así sabés que no falta nada. Es gratis y el PDF se lee en tu navegador.')
