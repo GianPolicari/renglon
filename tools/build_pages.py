@@ -224,6 +224,32 @@ def faq_section(title, qs):
     <h2>{title}</h2>{items}
   </section>'''
 
+WALLETS = ('mercado-pago', 'arq')   # no credit card statement of their own
+
+def perc_section(b, noun):
+    """How the percepción of the dólar tarjeta shows up in this bank's or card's statement, linked to the calculator and the guide.
+    Says only what the site has seen: an untested bank gets the general wording, a card brand its own line."""
+    if b['slug'] in WALLETS: return ''
+    lines = {'visa': '<code>DB.RG 5617 30%</code>', 'american-express': '<code>DB.RG 5617 30%</code>',
+             'mastercard': '<code>PERCEP. AFIP RG 4815 30%</code> en algunos bancos, o <code>DB.RG 5617 30%</code>'}
+    seen = b.get('card') or any('arjeta' in t for t in b['tested'])
+    if b['slug'] in lines:
+        how = f'Suele figurar como {lines[b["slug"]]}.'
+    elif b['slug'] == 'cabal' or not seen:
+        how = ('El nombre de la línea cambia según quién arma el resumen. En la mayoría figura como <code>DB.RG 5617 30%</code> (Visa y American Express) '
+               'o <code>PERCEP. AFIP RG 4815 30%</code> (Mastercard en algunos bancos).')
+    else:
+        how = 'Suele figurar como <code>DB.RG 5617 30%</code> (Visa y American Express) o <code>PERCEP. AFIP RG 4815 30%</code> (Mastercard en algunos bancos).'
+    card = 'la ' + noun if b.get('card') else 'la tarjeta de ' + b['name']
+    title = f'en el resumen de {card if b.get("card") else b["name"]}' if seen else 'en tu resumen'
+    lead = '' if seen else f'Si tenés {card}: '
+    return f'''
+  <section class="step">
+    <h2>Las percepciones del dólar tarjeta {title}</h2>
+    <p>{lead}{"c" if lead else "C"}uando pagás en dólares con {"ella" if lead else card}, el resumen trae el 30% a cuenta de Ganancias en una línea aparte. {how} Si pagaste el saldo en dólares con dólares propios antes del vencimiento, el banco suele devolverla en el resumen siguiente, con una línea como <code>DEV.IMP. RG 5617</code>.</p>
+    <p>Si no estás inscripto en Ganancias ni en Bienes Personales, esa plata se le puede pedir a ARCA desde el 1 de enero de 2027. Para saber cuánto es, soltá los resúmenes del año en la <a href="/percepciones/">calculadora de percepciones</a>: te arma el neto de cada mes, sin tipear montos. <a href="/percepciones/devolucion/">Cómo pedir la devolución, paso a paso</a>.</p>
+  </section>'''
+
 CARDS_NOTE = 'El resumen de la tarjeta lo arma la procesadora (Prisma, Fiserv o la propia marca), no el banco: una Visa de un banco se parece mucho a la de otro. Si tu banco no está, entrá por tu tarjeta.'
 
 def bank_pages():
@@ -241,13 +267,7 @@ def bank_pages():
                             'Si trae varias cuentas (pesos, dólares, cuenta corriente), cada una se controla por separado.',
                             'Si no se puede leer, mandanos solo su diseño desde esta página y lo sumamos.'])
         qs = bank_faq(b, noun)
-        has_card = b.get('card') or any('arjeta' in t for t in b['tested']) or 'arjeta' in b['line']
-        perc = f'''
-  <section class="step">
-    <h2>Las percepciones del dólar tarjeta en el resumen de {b["short"]}</h2>
-    <p>Cuando pagás en dólares con {"la " + noun if b.get("card") else "la tarjeta de " + b["short"]}, el resumen trae el 30% a cuenta de Ganancias en una línea aparte. Suele figurar como <code>DB.RG 5617 30%</code> (Visa y American Express) o <code>PERCEP. AFIP RG 4815 30%</code> (Mastercard en algunos bancos). Si pagaste el resumen en dólares, el banco te la devuelve y aparece como <code>DEV.IMP. RG 5617</code>.</p>
-    <p>Si no estás inscripto en Ganancias ni en Bienes Personales, esa plata se pide de vuelta a ARCA desde el 1 de enero de 2027. Para saber cuánto es, soltá los resúmenes del año en la <a href="/percepciones/">calculadora de percepciones</a>: te arma el neto de cada mes, sin tipear montos. <a href="/percepciones/devolucion/">Cómo pedir la devolución, paso a paso</a>.</p>
-  </section>''' if has_card else ''
+        perc = perc_section(b, noun)
         same = [o for o in BANKS if o['slug'] != b['slug'] and bool(o.get('card')) == bool(b.get('card'))]
         extra = f'''
   <section class="step bank">
@@ -488,8 +508,8 @@ def perc_page():
 
   <section class="step bank" id="guia">
     <h2>Cómo pedir la devolución, paso a paso</h2>
-    <p class="answer"><b>En corto:</b> si no estás inscripto en Ganancias ni en Bienes Personales, ARCA te devuelve el 30% que te cobraron en 2026 por pagar en dólares con la tarjeta. Se pide desde el 1 de enero de 2027 en el servicio "Devolución de percepciones", una solicitud por mes. Si sos empleado y te retienen Ganancias, va en el SiRADIG hasta el 31 de marzo de 2027.</p>
-    <p>Cuando pagás algo en dólares con la tarjeta (una suscripción, una compra en una tienda del exterior, un pasaje), el banco te cobra un 30% más a cuenta de Ganancias. Si no pagás Ganancias ni Bienes Personales, esa plata se puede pedir de vuelta a ARCA.</p>
+    <p class="answer"><b>En corto:</b> si no estás inscripto en Ganancias ni en Bienes Personales, podés pedirle a ARCA que te devuelva el 30% que te cobraron en 2026 por pagar en dólares con la tarjeta. Se pide desde el 1 de enero de 2027 en el servicio "Devolución de percepciones", una solicitud por mes. Si sos empleado y te retienen Ganancias, va en el SiRADIG hasta el 31 de marzo de 2027.</p>
+    <p>El 30% se cobra en cualquier pago en dólares con la tarjeta: una suscripción, una compra en una tienda del exterior, un pasaje.</p>
     <ol class="guide">
       <li><b>Sumá tus resúmenes acá.</b><span>Te queda el neto de cada mes: percepciones menos lo que el banco te devolvió.</span></li>
       <li><b>Compará con "Mis Retenciones".</b><span>Entrá a ARCA con tu clave fiscal, abrí "Mis Retenciones" y filtrá por el año. Cada mes tendría que coincidir con lo que te armamos acá.</span></li>
@@ -547,7 +567,7 @@ def guide_page():
            ('ARCA: guías paso a paso del régimen', 'https://www.arca.gob.ar/regimen-devolucion-percepciones/ayuda/guias.asp')]
     body = f"""  <p class="notice"><a href="/percepciones/">Percepciones</a> › Guía · Actualizada el 18 de diciembre de 2026</p>
   <h1>Cómo pedir la devolución de percepciones del dólar tarjeta 2026, paso a paso</h1>
-  <p class="lede">Si en 2026 pagaste en dólares con la tarjeta y no estás inscripto en Ganancias ni en Bienes Personales, ARCA te devuelve el 30% que te cobraron. Se pide desde el <b>1 de enero de 2027</b> en el servicio <b>"Devolución de percepciones"</b>, con una solicitud por cada mes. Si sos empleado y te retienen Ganancias, se carga en el SiRADIG hasta el <b>31 de marzo de 2027</b>.</p>
+  <p class="lede">Si en 2026 pagaste en dólares con la tarjeta y no estás inscripto en Ganancias ni en Bienes Personales, podés pedirle a ARCA que te devuelva el 30% que te cobraron. Se pide desde el <b>1 de enero de 2027</b> en el servicio <b>"Devolución de percepciones"</b>, con una solicitud por cada mes. Si sos empleado y te retienen Ganancias, se carga en el SiRADIG hasta el <b>31 de marzo de 2027</b>.</p>
   <section>
   <h2>Qué es lo que se devuelve</h2>
   <p>Cuando pagás algo en dólares con la tarjeta (Netflix, Spotify, una compra en una tienda del exterior, un pasaje), el banco te cobra un 30% extra "a cuenta de Ganancias". En el resumen aparece con nombres como <b>DB.RG 5617 30%</b> o <b>PERCEP. AFIP RG 4815 30%</b>. Si no estás inscripto en Ganancias ni en Bienes Personales, ARCA te lo devuelve.</p>
